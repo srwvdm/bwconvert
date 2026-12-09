@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>negconvert help: Getting started</title>
+<link rel="stylesheet" href="../stijl.css">
+</head>
+<body>
+<header class="top"><div class="in"><a class="site" href="index.html">negconvert help</a><nav><a href="index.html">Start</a><a href="../nl/general.html">Nederlands</a></nav></div></header>
+<main>
+<h1>Getting started</h1>
+<p class="lead">negconvert turns scanned negatives (DNG, ARW or RW2) into positives, straightens them, cuts out the frame and writes a PSD, TIFF, DNG or JPG. For black and white it works with a model of graded paper (Multigrade).</p>
+<h2>Opening a folder</h2>
+<p>Choose <strong>Open folder…</strong> at the top left. The negatives of the folder are at the bottom of the window as a film strip; pick one with the mouse, or with the left and right arrow keys. Under each picture is its name, and sometimes a label: <strong>frame</strong> (a frame you made by hand), <strong>dust 3</strong> (three spots made by hand) and <strong>done</strong> (a PSD, TIFF, DNG or JPG of it exists).</p>
+<p>The middle of the window shows the converted picture of the chosen negative, with a line below it about what the program found (frame, holder opening, tilt, lens). On the right are the settings of the tab you are on.</p>
+<h2>The order of work</h2>
+<p>The tabs at the top are in the order in which you finish a negative:</p>
+<ul>
+<li><a href="film.html">Film</a>: what the film is (camera, film, development).</li>
+<li><a href="frame.html">Frame</a>: the crop, mirroring and rotating, the scanning lens.</li>
+<li><a href="conversion.html">Conversion</a>: border buffer, film base and setting the whole film.</li>
+<li><a href="light.html">Light</a>: tone, zones, haze, texture, clarity and detail.</li>
+<li><a href="retouch.html">Retouch</a>: dust, hairs and scratches.</li>
+<li><a href="burn-dodge.html">Burn &amp; Dodge</a>: making parts of the picture lighter or darker.</li>
+<li><a href="copy.html">Copy</a>: settings to the rest of the film.</li>
+<li><a href="export.html">Export</a>: writing PSD, TIFF, DNG or JPG.</li>
+<li><a href="settings.html">Settings</a>: language and color.</li>
+</ul>
+<h2>Help</h2>
+<p><strong>Help</strong>, top right in the window, opens this explanation in your browser. The key <strong>F1</strong> opens the page about the tab you are on at once.</p>
+<h2>What is kept</h2>
+<p>Everything you set is kept by itself, per negative, in <code>negconvert-instellingen.json</code> in the folder. What holds for the whole film (camera, film, development and the film base) is in <code>film-info.json</code>. Open the folder again later and everything is back. A negative without saved settings starts at the beginning values: Multigrade, grade 2, every slider at 0.</p>
+<h2>Sliders and sections</h2>
+<ul>
+<li>With the mouse on a slider, the <strong>mouse wheel</strong> changes the value (a notch is 1 % of the range, with Shift 0.2 %). A <strong>right click</strong> puts the slider back at its beginning value.</li>
+<li>Every section has a heading with an arrow: click it to fold or unfold the section. The window remembers what is open and what is folded.</li>
+<li>The panel on the right is wide and can be dragged wider; the scroll bar next to it stays visible.</li>
+</ul>
+<h2>Under the picture</h2>
+<ul>
+<li><strong>Zones</strong>: <em>Off</em>, <em>Color</em>, <em>Grey</em> or <em>Grid</em> shows in which zone (0 black to X white, V is middle grey) every part of the picture falls.</li>
+<li><strong>Clipping</strong>: <em>Highlights (white)</em> draws pure white in red on the picture, <em>Shadows (black)</em> pure black in blue. The buttons show the share of the picture; the key <strong>J</strong> switches both on or off. Choose <em>Conversion</em> or <em>Picture</em> to see where the conversion itself clips, or the end result.</li>
+</ul>
+<h2>Command line</h2>
+<p>Besides the window there is the command <code>negconvert</code>: <code>negconvert file.dng</code> writes a PSD next to the file, <code>negconvert folder/</code> does a whole folder, and with <code>--instellingen</code> it uses what was saved in the window. <code>negconvert --help</code> shows all options (the command line stays Dutch).</p>
+<div class="pager"><a href="index.html">&larr; Start</a><a href="film.html">Film &rarr;</a></div>
+</main>
+<footer class="bot"><div class="in">negconvert: this help belongs to the version of the program you opened it from.</div></footer>
+</body>
+</html>

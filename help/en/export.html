@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>negconvert help: Export</title>
+<link rel="stylesheet" href="../stijl.css">
+</head>
+<body>
+<header class="top"><div class="in"><a class="site" href="index.html">negconvert help</a><nav><a href="index.html">Start</a><a href="../nl/export.html">Nederlands</a></nav></div></header>
+<main>
+<h1>Export</h1>
+<p class="lead">Here you write the results. What is written is off by default: you choose it yourself, and it is not kept per negative.</p>
+<h2>What is written</h2>
+<ul>
+<li><strong>PSD</strong>: 16-bit, with layers for retouch and burn &amp; dodge (see <a href="retouch.html">Retouch</a> and <a href="burn-dodge.html">Burn &amp; Dodge</a>). The merged image is the end result, so programs that ignore layers show the same. Goes in <code>psd/</code>.</li>
+<li><strong>TIFF</strong>: 16-bit and flat (no layers), with all corrections. For black and white three equal channels (RGB) by default, because some print programs do not read a 16-bit TIFF with one grey channel; choose <em>Channels: Grey</em> for one channel. Compression is <em>ZIP</em> by default; <em>LZW</em> and <em>none</em> are possible too. Goes in <code>tiff/</code>.</li>
+<li><strong>DNG</strong>: linear, 16-bit float, to go on with in darktable or LightCraft. Goes in <code>dng/</code>.</li>
+<li><strong>JPG</strong>: 8-bit, a small file to share or send, at full size. <strong>Quality</strong> from 1 to 100 % (starts at 90 %): higher keeps more detail and grain, above 90 % the file grows quickly with little visible difference. Goes in <code>jpg/</code>.</li>
+</ul>
+<h2>Existing files</h2>
+<p><strong>Overwrite existing files</strong> is off by default. If the file already exists it stays and the new one becomes <code>film_01-1.psd</code>, then <code>film_01-2.psd</code>, and so on (PSD, TIFF, DNG and JPG of one negative get the same number). With the box ticked the old file is replaced. Under the buttons is where it goes.</p>
+<h2>Converting</h2>
+<ul>
+<li><strong>Convert this negative</strong> writes only the negative that is open. If nothing is ticked, the program first asks what it should be.</li>
+<li><strong>Convert whole film</strong> processes all negatives with their own settings; it always asks first what should be written. At the top you then see the progress and a <strong>Stop</strong> button.</li>
+<li>The block <strong>Choose the negatives to convert</strong> (closed by default) unfolds to a list with a tick per negative, with <strong>All</strong> and <strong>None</strong>. If not all negatives are chosen, the button says "Convert N of the M negatives" and only those are converted. The choice holds for the folder that is open and is not kept.</li>
+<li>In the film strip <strong>done</strong> means a PSD, TIFF, DNG or JPG of it exists.</li>
+</ul>
+<div class="pager"><a href="copy.html">&larr; Copy</a><a href="settings.html">Settings &rarr;</a></div>
+</main>
+<footer class="bot"><div class="in">negconvert: this help belongs to the version of the program you opened it from.</div></footer>
+</body>
+</html>

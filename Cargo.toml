@@ -1,0 +1,31 @@
+[package]
+name = "negconvert"
+version = "0.2.0"
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "negconvert"
+path = "src/main.rs"
+
+[dependencies]
+lightcraft-raw = { workspace = true }
+lightcraft-film = { workspace = true }
+lightcraft-inpaint = { workspace = true }
+lightcraft-raster = { workspace = true }
+serde = { workspace = true }
+lightcraft-lensdb = { workspace = true }
+lightcraft-pipeline = { workspace = true }
+lightcraft-develop = { workspace = true }
+lightcraft-meta = { workspace = true }
+lightcraft-color = { workspace = true }
+lightcraft-geom = { workspace = true }
+serde_json = { workspace = true }
+jpeg-encoder = { workspace = true }
+craft-psd = { workspace = true }
+# the TIFF writer (8/16-bit, grey or RGB, Deflate); without the AVIF encoder, which is not needed here
+lightcraft-codecs = { path = "../../crates/codecs", default-features = false, features = ["jxl", "parallel"] }
+zune-jpeg = "0.5"

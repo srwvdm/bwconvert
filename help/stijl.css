@@ -1,0 +1,29 @@
+:root { --fg: #1b1b1b; --bg: #fafaf7; --muted: #5f5f5a; --line: #dcdcd3; --link: #0b5aa6; --card: #ffffff; --code: #eeeee6; }
+@media (prefers-color-scheme: dark) { :root { --fg: #e6e6e0; --bg: #17181a; --muted: #a0a09a; --line: #34363a; --link: #7db7f0; --card: #1f2124; --code: #2a2c30; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif; }
+header.top { border-bottom: 1px solid var(--line); background: var(--card); }
+header.top .in, main, footer.bot .in { max-width: 780px; margin: 0 auto; padding: 0 20px; }
+header.top .in { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-top: 12px; padding-bottom: 12px; flex-wrap: wrap; }
+header.top a.site { color: var(--fg); font-weight: 650; text-decoration: none; }
+header.top nav a { margin-left: 16px; }
+a { color: var(--link); }
+main { padding-top: 28px; padding-bottom: 40px; }
+h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 8px; }
+h2 { font-size: 1.25rem; margin: 2rem 0 .5rem; padding-top: .5rem; border-top: 1px solid var(--line); }
+p.lead { font-size: 1.1rem; color: var(--muted); margin: 0 0 1rem; }
+ul { padding-left: 1.3rem; }
+li { margin: .3rem 0; }
+code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: .92em ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+ol.modules, ul.modules { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: 10px; }
+ol.modules { counter-reset: stap; }
+ol.modules li, ul.modules li { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+ol.modules li { counter-increment: stap; }
+ol.modules li::before { content: counter(stap); float: left; margin-right: 12px; width: 1.6em; height: 1.6em; border-radius: 50%; background: var(--link); color: var(--bg); text-align: center; line-height: 1.6em; font-size: .9rem; font-weight: 650; }
+.modules a { font-weight: 650; text-decoration: none; display: block; }
+.modules a:hover { text-decoration: underline; }
+.modules span { color: var(--muted); font-size: .95rem; }
+.modules li > div { overflow: hidden; }
+.pager { display: flex; justify-content: space-between; gap: 12px; margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.pager a { text-decoration: none; padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+footer.bot { border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; padding: 14px 0 28px; }

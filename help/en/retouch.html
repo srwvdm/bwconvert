@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>negconvert help: Retouch</title>
+<link rel="stylesheet" href="../stijl.css">
+</head>
+<body>
+<header class="top"><div class="in"><a class="site" href="index.html">negconvert help</a><nav><a href="index.html">Start</a><a href="../nl/retouch.html">Nederlands</a></nav></div></header>
+<main>
+<h1>Retouch</h1>
+<p class="lead">Here you remove dust, hairs and scratches, by hand or automatically. The spots belong to one negative; the repair is made on the scan, before the conversion.</p>
+<h2>Spots by hand</h2>
+<p>First choose how a spot is repaired:</p>
+<ul>
+<li><strong>Remove</strong>: filled in from what surrounds it, with the film grain on top.</li>
+<li><strong>Heal</strong>: the texture of another place (the source), in the tone of the spot's surroundings. The program picks a clean source nearby itself; drag the blue-green circle to move the source.</li>
+<li><strong>Clone</strong>: the pixels of the source as they are.</li>
+</ul>
+<p>Click on dust to repair it. To remove a hair or scratch, hold the mouse button down and drag along it: a row of spots is placed along the line and the repair is made when you let go.</p>
+<ul>
+<li><strong>Size (px)</strong>, <strong>Edge (feather)</strong> and <strong>Opacity</strong> hold for new spots and for the chosen spot.</li>
+<li><strong>Show the spots</strong> switches the circles off or on; the repair stays in the picture.</li>
+</ul>
+<h2>Controls</h2>
+<ul>
+<li>The <strong>mouse wheel</strong> makes the circle bigger or smaller (also the keys <code>[</code> and <code>]</code> over the picture); <strong>Ctrl + wheel</strong> zooms.</li>
+<li>You can move the picture with <strong>Ctrl + drag</strong>, the right or the middle mouse button; plain dragging draws a line.</li>
+<li><strong>Right click</strong> removes a spot, <strong>Delete</strong> the chosen spot, <strong>Escape</strong> lets the chosen spot go and <strong>Ctrl + Z</strong> takes away what you added last (a click or a whole line).</li>
+</ul>
+<h2>Having dust looked for</h2>
+<ul>
+<li><strong>Find dust (proposal)</strong> draws blue circles around what the detector finds; click one to take it, or take them all with <strong>Take all N proposals</strong>. Check them: a proposal can also be picture detail. <strong>Clear proposals</strong> throws them away.</li>
+<li><strong>Smart search</strong> also looks on mid-grey parts (a grey sky) and judges each spot with a small model; <strong>Quiet parts only (sky)</strong> limits it to flat parts, where dust shows best. <strong>Sensitivity of the proposal</strong> sets how strict.</li>
+<li><strong>Clear my N spots</strong> takes all spots of this negative away; <strong>Put back my N spots</strong> puts them back.</li>
+</ul>
+<h2>Dust on the sensor: looking in the whole film</h2>
+<p>Dust on the sensor sits at nearly the same place in every scan of a session. So pick the dust once, preferably on a blank negative (a clear frame, where you see it best), and choose <strong>Find these spots in the whole film</strong>. The program looks for the shadow of each spot in the other negatives, up to about 20 pixels from the original place (a little over 3 minutes for a film of 35 negatives). What it finds is added to the negatives at the end, with the same settings as the original; where the picture is busy nothing is added, because a repair would do more harm than the dust there. <strong>Remove the N spots that were found</strong> takes them away again.</p>
+<h2>Automatic (before the conversion)</h2>
+<ul>
+<li><strong>Remove dust</strong> repairs what is surely dust (small, sharp, dark specks), with its own sensitivity. <strong>Remove hairs and scratches</strong> does the same for hairs and scratches.</li>
+<li><strong>Layered PSD</strong>: a PSD gets the layers <strong>Base</strong>, <strong>Retouch: dust and scratches</strong> (with a layer mask exactly over the repaired area) and a layer for every selection of <a href="burn-dodge.html">Burn &amp; Dodge</a>. That way you can later paint a wrongly repaired spot out of the mask.</li>
+</ul>
+<div class="pager"><a href="light.html">&larr; Light</a><a href="burn-dodge.html">Burn & Dodge &rarr;</a></div>
+</main>
+<footer class="bot"><div class="in">negconvert: this help belongs to the version of the program you opened it from.</div></footer>
+</body>
+</html>

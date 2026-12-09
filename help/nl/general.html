@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>negconvert hulp: Aan de slag</title>
+<link rel="stylesheet" href="../stijl.css">
+</head>
+<body>
+<header class="top"><div class="in"><a class="site" href="index.html">negconvert hulp</a><nav><a href="index.html">Start</a><a href="../en/general.html">English</a></nav></div></header>
+<main>
+<h1>Aan de slag</h1>
+<p class="lead">negconvert zet gescande negatieven (DNG, ARW of RW2) om naar positieven, zet ze recht, snijdt het kader uit en schrijft een PSD, TIFF, DNG of JPG. Voor zwart-wit rekent het met een model van gradatiepapier (Multigrade).</p>
+<h2>Een map openen</h2>
+<p>Kies <strong>Map openen…</strong> links boven. De negatieven van de map staan onderin het venster als filmstrook; kies er een met de muis, of met de pijltjestoetsen links en rechts. Onder elk plaatje staat de naam, en soms een label: <strong>kader</strong> (een kader dat je met de hand hebt gemaakt), <strong>stof 3</strong> (drie plekjes met de hand gemaakt) en <strong>klaar</strong> (er is een PSD, TIFF, DNG of JPG van).</p>
+<p>Midden in het venster staat het omgezette beeld van het gekozen negatief, met onder het beeld een regel over wat het programma heeft gevonden (kader, houderopening, kanteling, lens). Rechts staan de instellingen van het tabblad waar je bent.</p>
+<h2>De werkvolgorde</h2>
+<p>De tabbladen bovenin staan in de volgorde waarin je een negatief afwerkt:</p>
+<ul>
+<li><a href="film.html">Film</a>: wat de film is (camera, film, ontwikkeling).</li>
+<li><a href="frame.html">Kader</a>: de uitsnede, spiegelen en draaien, de lens van de scan.</li>
+<li><a href="conversion.html">Conversie</a>: randmarge, filmbasis en de hele film instellen.</li>
+<li><a href="light.html">Licht</a>: toon, zones, haze, texture, clarity en detail.</li>
+<li><a href="retouch.html">Retouch</a>: stof, haren en krassen.</li>
+<li><a href="burn-dodge.html">Burn &amp; Dodge</a>: delen van het beeld lichter of donkerder maken.</li>
+<li><a href="copy.html">Kopiëren</a>: instellingen naar de rest van de film.</li>
+<li><a href="export.html">Export</a>: PSD, TIFF, DNG of JPG schrijven.</li>
+<li><a href="settings.html">Instellingen</a>: taal en kleur.</li>
+</ul>
+<h2>Hulp</h2>
+<p><strong>Help</strong> rechtsboven in het venster opent deze uitleg in je browser. De toets <strong>F1</strong> opent meteen de pagina over het tabblad waar je bent.</p>
+<h2>Wat bewaard wordt</h2>
+<p>Alles wat je instelt wordt vanzelf bewaard, per negatief, in <code>negconvert-instellingen.json</code> in de map. Wat voor de hele film geldt (camera, film, ontwikkeling en de filmbasis) staat in <code>film-info.json</code>. Open je de map later opnieuw, dan staat alles er weer. Een negatief zonder bewaarde instellingen begint met de beginwaarden: Multigrade, gradatie 2, alle schuiven op 0.</p>
+<h2>Schuiven en secties</h2>
+<ul>
+<li>Met de muis op een schuif verandert het <strong>muiswiel</strong> de waarde (een tik is 1 % van het bereik, met Shift 0,2 %). Een <strong>klik met de rechtermuisknop</strong> zet de schuif terug op de beginwaarde.</li>
+<li>Elke sectie heeft een kopje met een pijltje: klik erop om de sectie in of uit te klappen. Het venster onthoudt wat open en dicht is.</li>
+<li>Het paneel rechts is breed en versleepbaar; de schuifbalk er rechts van blijft zichtbaar.</li>
+</ul>
+<h2>Onder het beeld</h2>
+<ul>
+<li><strong>Zones</strong>: <em>Uit</em>, <em>Kleur</em>, <em>Grijs</em> of <em>Raster</em> laat zien in welke zone (0 zwart tot X wit, V is middengrijs) elk deel van het beeld valt.</li>
+<li><strong>Clipping</strong>: <em>Hoge lichten (wit)</em> tekent zuiver wit rood op het beeld, <em>Schaduwen (zwart)</em> zuiver zwart blauw. Op de knoppen staat het aandeel van het beeld; de toets <strong>J</strong> zet beide aan of uit. Kies <em>Conversie</em> of <em>Beeld</em> om te zien waar de conversie zelf afknipt, of het eindresultaat.</li>
+</ul>
+<h2>Opdrachtregel</h2>
+<p>Naast het venster is er het commando <code>negconvert</code>: <code>negconvert bestand.dng</code> schrijft een PSD naast het bestand, <code>negconvert map/</code> doet een hele map, en met <code>--instellingen</code> gebruikt het wat in het venster is bewaard. <code>negconvert --help</code> toont alle opties. Wat je in het venster instelt kan het commando dus ook gebruiken.</p>
+<div class="pager"><a href="index.html">&larr; Start</a><a href="film.html">Film &rarr;</a></div>
+</main>
+<footer class="bot"><div class="in">negconvert, de hulp hoort bij de versie van het programma waarmee je hem opende.</div></footer>
+</body>
+</html>

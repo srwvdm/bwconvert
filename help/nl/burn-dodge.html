@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>negconvert hulp: Burn &amp; Dodge</title>
+<link rel="stylesheet" href="../stijl.css">
+</head>
+<body>
+<header class="top"><div class="in"><a class="site" href="index.html">negconvert hulp</a><nav><a href="index.html">Start</a><a href="../en/burn-dodge.html">English</a></nav></div></header>
+<main>
+<h1>Burn &amp; Dodge</h1>
+<p class="lead">Net als in de donkere kamer maak je een deel van het beeld donkerder (burn) of lichter (dodge). Je maakt een selectie en zegt wat er mee moet gebeuren. Het gebeurt als laatste stap, na alle andere correcties.</p>
+<h2>Een selectie maken</h2>
+<ul>
+<li><strong>Nieuwe selectie</strong> begint een selectie. Elke selectie heeft het gereedschap <strong>Lijn (omsluiten)</strong>: teken met de muis om het gebied heen; waar lijnen elkaar kruisen, of dicht bij elkaar of bij hun eigen begin komen, is het omsloten gebied de selectie.</li>
+<li>Of kies <strong>Kwast (verven)</strong>: je verft over het beeld en wat je verft komt in de selectie. <strong>Kwastgrootte</strong> loopt van 10 tot 1000 pixels van de scan.</li>
+<li>De pen <strong>Toevoegen</strong> (oranje) maakt de selectie, de pen <strong>Verwijderen</strong> (cyaan) haalt een gebied er weer uit. Shift = tijdelijk de andere pen.</li>
+<li><strong>Laatste streek ongedaan</strong> neemt het laatste terug; <strong>Selectie leegmaken</strong> haalt alles weg; <strong>Selectie verwijderen</strong> gooit de hele selectie weg.</li>
+<li>Scrollen zoomt; de rechtermuisknop of Ctrl + slepen verschuift het beeld. <strong>Selectie tonen (M)</strong> (ook de toets <strong>M</strong>) zet de oranje vlek en lijnen op het beeld uit of aan, om te zien wat je wijzigingen doen.</li>
+<li><strong>Lucht automatisch selecteren</strong> zoekt het gladde gebied dat aan de bovenkant van het beeld hangt en maakt er een selectie van, die je daarna met de pennen kunt bijwerken. Het zoekt niets als er geen groot gebied aan de bovenkant hangt, of als het gladde gebied ook de onderkant vult (mist, een witte muur).</li>
+</ul>
+<h2>De selectie bijwerken</h2>
+<ul>
+<li><strong>Gladstrijken</strong> rondt de omtrek af, <strong>Zachte rand (veer)</strong> maakt de overgang zacht en <strong>Gaten dichten</strong> bepaalt hoe ver lijnen uit elkaar mogen eindigen en toch sluiten.</li>
+<li><strong>Omkeren</strong> neemt alles behalve de selectie.</li>
+</ul>
+<h2>Wat er met de selectie gebeurt</h2>
+<ul>
+<li><strong>Lichter/donkerder in stops</strong>: een stop is een stop; het licht wordt in lineair licht toegevoegd.</li>
+<li><strong>Contrast (papiergraad)</strong>: het contrast draait om de gemiddelde toon van de selectie.</li>
+<li><strong>Licht vóór de toonkromme (houdt tekening in lichten)</strong> (bij een lucht-selectie standaard aan): het licht gaat naar het negatief, zoals onder een vergroter. Een heldere lucht die door belichting, helderheid of contrast is afgeknepen heeft in de scan nog wolken; met het licht vóór de curve komen die terug.</li>
+<li><strong>Zones in deze selectie</strong>: dezelfde elf zoneschuiven als op <a href="light.html">Licht</a>, maar alleen binnen de selectie, met een eigen veer. Zo kun je in een stuk lucht de zones van de rest van de lucht lager zetten en de zones van de wolken op 0 laten.</li>
+</ul>
+<h2>Opgeslagen en geëxporteerd</h2>
+<p>De selecties staan per negatief in <code>negconvert-instellingen.json</code>; er wordt niets in het RAW-bestand of de PSD achteraf aangepast. Zonder selecties is de uitvoer ongewijzigd. In een PSD met lagen krijgt elke selectie een laag <strong>Burn &amp; Dodge: naam (stops, contrast)</strong> met de selectie als laagmasker (<a href="export.html">Export</a>).</p>
+<div class="pager"><a href="retouch.html">&larr; Retouch</a><a href="copy.html">Kopiëren &rarr;</a></div>
+</main>
+<footer class="bot"><div class="in">negconvert, de hulp hoort bij de versie van het programma waarmee je hem opende.</div></footer>
+</body>
+</html>

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512" width="512" height="512">
+  <title>negconvert: Nikon F2 Photomic met DP-12 en Nikkor 50mm f/1.4</title>
+  <rect width="512" height="512" rx="96" fill="#202a35"/>
+  <g transform="translate(256.0 88.4) scale(0.63)">
+    <rect x="-315" y="168" width="630" height="72" rx="14" fill="#eceae3"/>
+    <rect x="-306" y="230" width="612" height="254" rx="22" fill="#eceae3"/>
+    <rect x="-131" y="215" width="262" height="279" rx="28" fill="#eceae3"/>
+    <rect x="-123" y="138" width="246" height="94" rx="6" fill="#eceae3"/>
+    <path d="M-118 144 L-62 56 Q-56 42 -42 42 L42 42 Q56 42 62 56 L118 144 Z" fill="#eceae3"/>
+    <rect x="-186" y="98" width="78" height="100" rx="8" fill="#eceae3"/>
+    <rect x="-196" y="76" width="92" height="28" rx="12" fill="#eceae3"/>
+    <rect x="-134" y="112" width="38" height="44" rx="4" fill="#eceae3"/>
+    <rect x="-300" y="146" width="90" height="44" rx="11" fill="#eceae3"/>
+    <rect x="-206" y="150" width="38" height="40" rx="8" fill="#eceae3"/>
+    <rect x="152" y="132" width="84" height="50" rx="12" fill="#eceae3"/>
+    <rect x="132" y="172" width="126" height="26" rx="10" fill="#eceae3"/>
+    <circle cx="-172" cy="288" r="20" fill="#202a35"/>
+    <circle cx="-172" cy="288" r="11" fill="#eceae3"/>
+    <circle cx="156" cy="360" r="17" fill="#202a35"/>
+    <circle cx="156" cy="360" r="9" fill="#eceae3"/>
+    <circle cx="0" cy="372" r="129" fill="#202a35"/>
+    <circle cx="0" cy="372" r="122" fill="#eceae3"/>
+    <circle cx="0" cy="372" r="99" fill="#202a35"/>
+    <circle cx="0" cy="372" r="94" fill="#eceae3"/>
+    <circle cx="0" cy="372" r="72" fill="#202a35"/>
+    <circle cx="0" cy="372" r="48" fill="#eceae3"/>
+    <circle cx="0" cy="372" r="45" fill="#202a35"/>
+    <circle cx="-26" cy="344" r="11" fill="#eceae3"/>
+    <path id="ring" d="M-104.4 372 A104.4 104.4 0 0 1 104.4 372" fill="none"/>
+    <text font-family="Liberation Sans, Arial, Helvetica, sans-serif" font-weight="bold" font-size="17" fill="#202a35" text-anchor="middle"><textPath xlink:href="#ring" href="#ring" startOffset="50%">NIKKOR-S Auto 1:1.4  f=50mm</textPath></text>
+    <text x="0" y="205" font-family="Liberation Sans, Arial, Helvetica, sans-serif" font-weight="bold" font-size="52" fill="#202a35" text-anchor="middle">Nikon</text>
+  </g>
+</svg>

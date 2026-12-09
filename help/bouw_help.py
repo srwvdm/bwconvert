@@ -1,0 +1,775 @@
+#!/usr/bin/env python3
+"""Bouwt de hulppagina's van negconvert (help/nl, help/en en help/stijl.css) uit de tekst hieronder.
+
+Gebruik:  python3 help/bouw_help.py        (vanuit de map negconvert)
+
+De pagina's worden in het programma ingebouwd (include_str! in gui/main.rs) en door de knop Help in een browser geopend. Een pagina
+schrijf je als kleine opmaaktekst: "## Kop", "- punt", een lege regel tussen alinea's, **vet**, `code` en [[pagina|tekst]] voor een
+verwijzing naar een andere pagina. Elke pagina staat in het Nederlands (nl) en in het Engels (en); beide talen hebben dezelfde pagina's.
+"""
+import html, os, re, sys
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+
+# de volgorde waarin je een negatief afwerkt (ook de volgorde van vorige/volgende)
+ORDER = ["general", "film", "frame", "conversion", "light", "retouch", "burn-dodge", "copy", "export", "settings"]
+
+TEXT = {
+"nl": {
+  "site": "negconvert hulp", "home": "Start", "prev": "Vorige", "next": "Volgende", "other": "English", "other_lang": "en",
+  "index_title": "negconvert: hulp",
+  "index_lead": "negconvert zet gescande negatieven om naar positieven. Hier staat per tabblad wat je ermee doet, in de volgorde waarin je een negatief afwerkt.",
+  "index_order": "De tabbladen, in werkvolgorde",
+  "index_more": "Eerst lezen",
+  "index_note": "De tabbladen staan bovenin het venster in dezelfde volgorde. Rechtsboven in het venster opent **Help** deze pagina; de toets **F1** opent de uitleg van het tabblad waar je bent.",
+  "foot": "negconvert, de hulp hoort bij de versie van het programma waarmee je hem opende.",
+},
+"en": {
+  "site": "negconvert help", "home": "Start", "prev": "Previous", "next": "Next", "other": "Nederlands", "other_lang": "nl",
+  "index_title": "negconvert: help",
+  "index_lead": "negconvert turns scanned negatives into positives. Here is what you do on each tab, in the order in which you finish a negative.",
+  "index_order": "The tabs, in the order of work",
+  "index_more": "Read first",
+  "index_note": "The tabs are at the top of the window in the same order. **Help**, top right in the window, opens these pages; the key **F1** opens the explanation of the tab you are on.",
+  "foot": "negconvert: this help belongs to the version of the program you opened it from.",
+},
+}
+
+PAGES = {}
+
+# ------------------------------------------------------------------------------------------------------------------ Algemeen
+PAGES["general"] = {
+"nl": {"title": "Aan de slag", "short": "Een map openen, het venster, en hoe je instellingen bewaard worden.",
+"lead": "negconvert zet gescande negatieven (DNG, ARW of RW2) om naar positieven, zet ze recht, snijdt het kader uit en schrijft een PSD, TIFF, DNG of JPG. Voor zwart-wit rekent het met een model van gradatiepapier (Multigrade).",
+"body": """
+## Een map openen
+
+Kies **Map openen…** links boven. De negatieven van de map staan onderin het venster als filmstrook; kies er een met de muis, of met de pijltjestoetsen links en rechts. Onder elk plaatje staat de naam, en soms een label: **kader** (een kader dat je met de hand hebt gemaakt), **stof 3** (drie plekjes met de hand gemaakt) en **klaar** (er is een PSD, TIFF, DNG of JPG van).
+
+Midden in het venster staat het omgezette beeld van het gekozen negatief, met onder het beeld een regel over wat het programma heeft gevonden (kader, houderopening, kanteling, lens). Rechts staan de instellingen van het tabblad waar je bent.
+
+## De werkvolgorde
+
+De tabbladen bovenin staan in de volgorde waarin je een negatief afwerkt:
+
+- [[film|Film]]: wat de film is (camera, film, ontwikkeling).
+- [[frame|Kader]]: de uitsnede, spiegelen en draaien, de lens van de scan.
+- [[conversion|Conversie]]: randmarge, filmbasis en de hele film instellen.
+- [[light|Licht]]: toon, zones, haze, texture, clarity en detail.
+- [[retouch|Retouch]]: stof, haren en krassen.
+- [[burn-dodge|Burn & Dodge]]: delen van het beeld lichter of donkerder maken.
+- [[copy|Kopiëren]]: instellingen naar de rest van de film.
+- [[export|Export]]: PSD, TIFF, DNG of JPG schrijven.
+- [[settings|Instellingen]]: taal en kleur.
+
+## Hulp
+
+**Help** rechtsboven in het venster opent deze uitleg in je browser. De toets **F1** opent meteen de pagina over het tabblad waar je bent.
+
+## Wat bewaard wordt
+
+Alles wat je instelt wordt vanzelf bewaard, per negatief, in `negconvert-instellingen.json` in de map. Wat voor de hele film geldt (camera, film, ontwikkeling en de filmbasis) staat in `film-info.json`. Open je de map later opnieuw, dan staat alles er weer. Een negatief zonder bewaarde instellingen begint met de beginwaarden: Multigrade, gradatie 2, alle schuiven op 0.
+
+## Schuiven en secties
+
+- Met de muis op een schuif verandert het **muiswiel** de waarde (een tik is 1 % van het bereik, met Shift 0,2 %). Een **klik met de rechtermuisknop** zet de schuif terug op de beginwaarde.
+- Elke sectie heeft een kopje met een pijltje: klik erop om de sectie in of uit te klappen. Het venster onthoudt wat open en dicht is.
+- Het paneel rechts is breed en versleepbaar; de schuifbalk er rechts van blijft zichtbaar.
+
+## Onder het beeld
+
+- **Zones**: *Uit*, *Kleur*, *Grijs* of *Raster* laat zien in welke zone (0 zwart tot X wit, V is middengrijs) elk deel van het beeld valt.
+- **Clipping**: *Hoge lichten (wit)* tekent zuiver wit rood op het beeld, *Schaduwen (zwart)* zuiver zwart blauw. Op de knoppen staat het aandeel van het beeld; de toets **J** zet beide aan of uit. Kies *Conversie* of *Beeld* om te zien waar de conversie zelf afknipt, of het eindresultaat.
+
+## Opdrachtregel
+
+Naast het venster is er het commando `negconvert`: `negconvert bestand.dng` schrijft een PSD naast het bestand, `negconvert map/` doet een hele map, en met `--instellingen` gebruikt het wat in het venster is bewaard. `negconvert --help` toont alle opties. Wat je in het venster instelt kan het commando dus ook gebruiken.
+""", },
+"en": {"title": "Getting started", "short": "Opening a folder, the window, and how your settings are kept.",
+"lead": "negconvert turns scanned negatives (DNG, ARW or RW2) into positives, straightens them, cuts out the frame and writes a PSD, TIFF, DNG or JPG. For black and white it works with a model of graded paper (Multigrade).",
+"body": """
+## Opening a folder
+
+Choose **Open folder…** at the top left. The negatives of the folder are at the bottom of the window as a film strip; pick one with the mouse, or with the left and right arrow keys. Under each picture is its name, and sometimes a label: **frame** (a frame you made by hand), **dust 3** (three spots made by hand) and **done** (a PSD, TIFF, DNG or JPG of it exists).
+
+The middle of the window shows the converted picture of the chosen negative, with a line below it about what the program found (frame, holder opening, tilt, lens). On the right are the settings of the tab you are on.
+
+## The order of work
+
+The tabs at the top are in the order in which you finish a negative:
+
+- [[film|Film]]: what the film is (camera, film, development).
+- [[frame|Frame]]: the crop, mirroring and rotating, the scanning lens.
+- [[conversion|Conversion]]: border buffer, film base and setting the whole film.
+- [[light|Light]]: tone, zones, haze, texture, clarity and detail.
+- [[retouch|Retouch]]: dust, hairs and scratches.
+- [[burn-dodge|Burn & Dodge]]: making parts of the picture lighter or darker.
+- [[copy|Copy]]: settings to the rest of the film.
+- [[export|Export]]: writing PSD, TIFF, DNG or JPG.
+- [[settings|Settings]]: language and color.
+
+## Help
+
+**Help**, top right in the window, opens this explanation in your browser. The key **F1** opens the page about the tab you are on at once.
+
+## What is kept
+
+Everything you set is kept by itself, per negative, in `negconvert-instellingen.json` in the folder. What holds for the whole film (camera, film, development and the film base) is in `film-info.json`. Open the folder again later and everything is back. A negative without saved settings starts at the beginning values: Multigrade, grade 2, every slider at 0.
+
+## Sliders and sections
+
+- With the mouse on a slider, the **mouse wheel** changes the value (a notch is 1 % of the range, with Shift 0.2 %). A **right click** puts the slider back at its beginning value.
+- Every section has a heading with an arrow: click it to fold or unfold the section. The window remembers what is open and what is folded.
+- The panel on the right is wide and can be dragged wider; the scroll bar next to it stays visible.
+
+## Under the picture
+
+- **Zones**: *Off*, *Color*, *Grey* or *Grid* shows in which zone (0 black to X white, V is middle grey) every part of the picture falls.
+- **Clipping**: *Highlights (white)* draws pure white in red on the picture, *Shadows (black)* pure black in blue. The buttons show the share of the picture; the key **J** switches both on or off. Choose *Conversion* or *Picture* to see where the conversion itself clips, or the end result.
+
+## Command line
+
+Besides the window there is the command `negconvert`: `negconvert file.dng` writes a PSD next to the file, `negconvert folder/` does a whole folder, and with `--instellingen` it uses what was saved in the window. `negconvert --help` shows all options (the command line stays Dutch).
+""", },
+}
+
+# ------------------------------------------------------------------------------------------------------------------ Film
+PAGES["film"] = {
+"nl": {"title": "Film", "short": "Gegevens over de film: camera, film, ontwikkeling.",
+"lead": "Het eerste tabblad is voor wat je van de hele film weet. Het geldt voor de hele map, niet voor één foto.",
+"body": """
+## Opname
+
+- **Camera**, **Film** en **Filmformaat** (bijvoorbeeld *135*, *6x4,5*, *6x7*) en de **Datum** (meestal jaar en maand).
+- De knop **Kies** naast een veld toont wat je eerder hebt ingevuld, zodat je het niet steeds opnieuw typt.
+
+## Ontwikkeling
+
+- **Methode** (*Hand* of *Jobo*), **Ontwikkelaar**, **Verdunning** (bijvoorbeeld 1+1), **Temperatuur** in graden Celsius en **Tijd** in minuten of als m:ss.
+- **Opmerkingen** voor al het andere.
+
+Alles wordt direct bewaard in `film-info.json` in de map.
+
+## Het filmformaat doet meer dan een notitie
+
+Het formaat bepaalt de vorm van het kader: een 135-negatief is 2:3, een 6x4,5 is 3:4, een 6x6 is 1:1, een 6x7 en een 4x5 zijn 4:5 en een 6x9 is 2:3. Heeft het programma één kant van het kader gevonden en de andere niet goed, dan geeft het formaat het kader zijn vorm. Het is hetzelfde veld als *Formaat* op [[frame|Kader]]. Zet het goed: staat er 135 bij een 6x7-film, dan wordt het kader in de vorm 2:3 geperst.
+
+## Kleur (alleen als je het aanzet)
+
+Onderaan kan een blok **Kleur** staan met de **preset** en de keuze **Grijs / Kleur** voor de hele film. Standaard is een film zwart-wit en is dat blok er niet. Wil je kleur gebruiken, zet dan bij [[settings|Instellingen]] het vinkje **Kleur tonen op het tabblad Film** aan. Staat er al een negatief van de film op kleur, dan blijft het blok altijd zichtbaar, zodat je het terug kunt zetten.
+""", },
+"en": {"title": "Film", "short": "What the film is: camera, film, development.",
+"lead": "The first tab is for what you know about the whole film. It holds for the whole folder, not for one picture.",
+"body": """
+## Shooting
+
+- **Camera**, **Film** and **Film format** (for example *135*, *6x4.5*, *6x7*) and the **Date** (usually year and month).
+- The **Choose** button next to a field shows what you filled in before, so you do not type it again.
+
+## Development
+
+- **Method** (*Hand* or *Jobo*), **Developer**, **Dilution** (for example 1+1), **Temperature** in degrees Celsius and **Time** in minutes or as m:ss.
+- **Notes** for everything else.
+
+Everything is kept at once in `film-info.json` in the folder.
+
+## The film format does more than a note
+
+The format decides the shape of the frame: a 135 negative is 2:3, a 6x4.5 is 3:4, a 6x6 is 1:1, a 6x7 and a 4x5 are 4:5 and a 6x9 is 2:3. If the program found one side of the frame and not the other well, the format gives the frame its shape. It is the same field as *Format* on [[frame|Frame]]. Set it right: with 135 on a 6x7 film the frame is squeezed into the shape 2:3.
+
+## Color (only when you switch it on)
+
+At the bottom there can be a block **Color** with the **preset** and the choice **Grey / Color** for the whole film. By default a film is black and white and the block is not there. To use color, switch on **Show color on the Film tab** under [[settings|Settings]]. If a negative of the film is already in color, the block always stays visible, so that you can set it back.
+""", },
+}
+
+# ------------------------------------------------------------------------------------------------------------------ Kader
+PAGES["frame"] = {
+"nl": {"title": "Kader", "short": "De uitsnede, spiegelen en draaien, de lens van de scan.",
+"lead": "Hier bepaal je welk deel van de scan het beeld is, hoe het staat, en haal je de fouten van de scanlens eruit. Het kader hoort bij één negatief.",
+"body": """
+## Kader
+
+- **Uitsnede** toont het resultaat; **Hele scan (kader aanpassen)** toont de hele scan met het gevonden kader als oranje rechthoek. Sleep binnenin om het te verplaatsen, een rand of hoek om het groter of kleiner te maken. Het kader wordt zelf gevonden (de filmrand of de opening van de houder); je past het alleen aan als het niet klopt.
+- **Formaat** is het filmformaat van de film (hetzelfde veld als op [[film|Film]]). Eronder staat welke vorm het gevonden kader heeft en op welk formaat dat lijkt.
+- **Kanteling (graden)** zet het kader recht. Wat je met de hand wijzigt, wordt een eigen kader van dit negatief.
+- **Kader opnieuw automatisch bepalen** haalt een kader dat je zelf maakte weg en zoekt het opnieuw; **Mijn kader terugzetten** brengt het terug.
+- **Zwarte filmrand rondom (%)**: een stukje van de zwarte rand van het negatief blijft in de uitsnede (alleen bij een automatisch kader). Zo kan het zwart van de film worden gemeten.
+
+## Beeld
+
+- **Horizontaal spiegelen** staat standaard aan, want een film wordt meestal met de emulsiezijde boven gescand.
+- **Strook van twee: rechter negatief (hele film)**: bij een strook met twee negatieven neemt dit het rechter. De keuze geldt voor alle negatieven van de map.
+- **Draaien** (0°, 90°, 180°, 270°) draait rechtsom, vóór het spiegelen. Een staande foto die in de scan op zijn kant ligt, draai je hier. Staat het beeld goed, dan werkt ook de herkenning van de lucht (zie [[conversion|Conversie]]).
+
+## Lens van de scan
+
+Een negatief dat je met een objectief scant heeft de fouten van de scanlens, die er niet bij horen. Dit haalt ze eruit, vóór al het andere.
+
+- **Lenscorrectie aan (vervorming en vignettering)**: de lens wordt uit het bestand gehaald; zoek in het veld een andere lens als dat niet klopt.
+- **Kleurfout verwijderen**: de kleurzoom wordt uit de scan geschat en gecorrigeerd.
+- De keuze geldt voor alle negatieven van de map.
+
+## Wissen
+
+Onderaan staan **Instellingen van deze foto wissen** en **Instellingen van de hele film wissen**. Je krijgt eerst een vraag, en daarna kun je het wissen ongedaan maken. Alles gaat terug naar de beginwaarden: alle schuiven in het midden, op 0. Bij de hele film gaat ook de filmbasis weg; wat de film is (camera, film...) blijft. Voor het wissen van een hele film komt er in de map een kopie van de twee bestanden.
+""", },
+"en": {"title": "Frame", "short": "The crop, mirroring and rotating, the scanning lens.",
+"lead": "Here you decide which part of the scan is the picture and how it sits, and you remove the errors of the scanning lens. The frame belongs to one negative.",
+"body": """
+## Frame
+
+- **Crop** shows the result; **Whole scan (adjust frame)** shows the whole scan with the frame found as an orange rectangle. Drag inside it to move it, an edge or corner to make it bigger or smaller. The frame is found by itself (the film edge or the opening of the holder); you only adjust it when it is wrong.
+- **Format** is the film format of the film (the same field as on [[film|Film]]). Under it is the shape of the frame that was found and which format that looks like.
+- **Tilt (degrees)** straightens the frame. What you change by hand becomes a frame of its own for this negative.
+- **Find the frame again automatically** takes away a frame you made yourself and looks for it again; **Put my frame back** brings it back.
+- **Black film edge around (%)**: a strip of the black edge of the negative stays in the crop (automatic frame only). That way the black of the film can be measured.
+
+## Picture
+
+- **Mirror horizontally** is on by default, because a film is usually scanned emulsion side up.
+- **Strip of two: right-hand negative (whole film)**: on a strip of two negatives this takes the right one. The choice holds for all negatives of the folder.
+- **Rotate** (0°, 90°, 180°, 270°) turns clockwise, before mirroring. A portrait picture that lies on its side in the scan you turn here. When the picture is upright, the recognition of the sky also works (see [[conversion|Conversion]]).
+
+## Scanning lens
+
+A negative that you scan with a lens has the errors of the scanning lens, which do not belong to it. This removes them, before anything else.
+
+- **Lens correction on (distortion and vignetting)**: the lens is taken from the file; search for another lens in the field if that is wrong.
+- **Remove color fringing**: the color fringes are estimated from the scan and corrected.
+- The choice holds for all negatives of the folder.
+
+## Clearing
+
+At the bottom are **Clear the settings of this picture** and **Clear the settings of the whole film**. You are asked first, and afterwards you can undo the clearing. Everything goes back to its beginning values: all sliders in the middle, at 0. For a whole film the film base goes too; what the film is (camera, film...) stays. Before a whole film is cleared, a copy of the two files is made in the folder.
+""", },
+}
+
+# ------------------------------------------------------------------------------------------------------------------ Conversie
+PAGES["conversion"] = {
+"nl": {"title": "Conversie", "short": "Randmarge, filmbasis, en gradatie en helderheid voor de hele film.",
+"lead": "Hier bepaal je hoe de scan wordt omgezet: wat zwart is (de filmbasis), welk deel van het beeld meetelt, en je laat het programma gradatie en helderheid voor de hele film voorstellen.",
+"body": """
+## Voor de conversie (meting)
+
+- **Randmarge (%) (Border Buffer)**: de rand van het beeld die niet meetelt bij het bepalen van zwart en wit, zodat de filmrand, perforatie of houder de meting niet beïnvloeden. **Toon het meetgebied in het voorbeeld** dimt die rand op het beeld.
+
+## Filmbasis: de zwartpunt
+
+De filmbasis is de blanke film, het onbelichte negatief, zoals dat tussen twee foto's of langs de rand ligt. Dat is het zwart van de conversie, en het is voor een hele film hetzelfde.
+
+- Het programma zoekt per negatief zelf een stuk blanke film (filmrand of houderopening). Lukt dat niet, dan neemt het het dunste deel van het beeld zelf, en dat is niet de filmbasis; het venster waarschuwt daarvoor.
+- Beter is het zelf te kiezen: **Kies filmbasis in de scan** opent de hele scan. Sleep een kader over een stuk blanke film (tussen twee foto's, langs de rand). Daarna kies je **Voor de hele film**, **Alleen dit negatief** of **Verwerpen**.
+- **Filmbasis van de film wissen** haalt hem weg; **Dit negatief terug naar de film** laat een negatief weer de filmbasis van de film gebruiken.
+- **Meet de hele film** leest alle negatieven (ongeveer 3 seconden per negatief) en zoekt het lichtste; dat is de filmbasis. **Gebruik dit zwart voor de hele film** zet hem. Bij elk negatief staat ook het bereik in stops. Een echt stuk blanke film met de hand kiezen blijft nauwkeuriger.
+
+## Gradatie en helderheid voor de hele film
+
+De knop **Hele film instellen: gradatie en helderheid** staat er zodra de filmbasis voor de hele film is gekozen. Hij werkt alleen voor negatieven op Multigrade (zie [[light|Licht]]).
+
+- Het programma meet elk negatief (ongeveer 6 seconden per negatief) en stelt per negatief een **gradatie**, een **Helderheid** en **vaste zwart- en witpunten** voor.
+- **Zwart en wit liggen vast**: zwart is de filmbasis, maar niet bij een plat negatief; ligt het dunste deel van het beeld meer dan 0,1 boven de filmbasis, dan ligt zwart een stapje onder dat dunste deel. Wit is het dichtste deel van het negatief, waar geen onderscheid meer te maken is. De afdruk haalt precies zuiver zwart en zuiver wit, welke gradatie je ook kiest.
+- De **gradatie** volgt de regel van Ilford voor het bereik van zwart tot wit.
+- De **Helderheid** zet de middentoon van het beeld op middengrijs (zone V), met een curve die zwart en wit laat staan. **De lucht telt niet mee**: is er veel lucht, dan bepaalt het land de middentoon en blijft de lucht licht. De lucht wordt herkend aan de bovenkant van het beeld, dus draai het negatief eerst goed.
+- Een leeg negatief (alleen filmbasis) en negatieven op een ander profiel blijven zoals ze zijn.
+- Je krijgt eerst een **voorstel**. Er verandert niets voordat je **Gradaties overnemen** kiest; **Verwerpen** gooit het weg, en **Gradatie en helderheid van N negatieven terugzetten** zet de oude waarden terug.
+
+## Aanbevolen volgorde
+
+1. Kies de filmbasis voor de hele film (met de hand in de scan, of met **Meet de hele film**).
+2. Kies **Hele film instellen** en neem het voorstel over.
+3. Werk afwijkende negatieven bij op [[light|Licht]] met **Helderheid** (de middentoon) of **Belichting** (alles lichter of donkerder): zwart en wit blijven vast.
+
+## Wissen
+
+Onderaan staan dezelfde wisknoppen als op [[frame|Kader]]: **Instellingen van deze foto wissen** en **Instellingen van de hele film wissen**, met een vraag vooraf en ongedaan maken.
+""", },
+"en": {"title": "Conversion", "short": "Border buffer, film base, and grade and brightness for the whole film.",
+"lead": "Here you decide how the scan is converted: what is black (the film base), which part of the picture counts, and you let the program propose grade and brightness for the whole film.",
+"body": """
+## Before the conversion (measuring)
+
+- **Border buffer (%)**: the edge of the picture that does not count when black and white are determined, so that the film edge, perforation or holder do not influence the measuring. **Show the measured area in the preview** dims that edge on the picture.
+
+## Film base: the black point
+
+The film base is the clear film, the unexposed negative, as it lies between two pictures or along the edge. That is the black of the conversion, and it is the same for a whole film.
+
+- For each negative the program looks for a piece of clear film itself (film edge or holder opening). If that fails it takes the thinnest part of the picture itself, and that is not the film base; the window warns about it.
+- It is better to choose it yourself: **Pick the film base on the scan** opens the whole scan. Drag a frame over a piece of clear film (between two pictures, along the edge). Then choose **For the whole film**, **This negative only** or **Discard**.
+- **Clear the film's base** takes it away; **Back to the film's for this negative** lets a negative use the film base of the film again.
+- **Measure the whole film** reads all negatives (about 3 seconds each) and looks for the lightest; that is the film base. **Use this black for the whole film** sets it. Each negative also shows its range in stops. Choosing a real piece of clear film by hand stays more accurate.
+
+## Grade and brightness for the whole film
+
+The button **Set the whole film: grade and brightness** is there as soon as the film base is chosen for the whole film. It works only for negatives on Multigrade (see [[light|Light]]).
+
+- The program measures every negative (about 6 seconds each) and proposes for each a **grade**, a **Brightness** and **fixed black and white points**.
+- **Black and white are fixed**: black is the film base, but not for a flat negative; if the thinnest part of the picture lies more than 0.1 above the film base, black lies a step below that thinnest part. White is the densest part of the negative, where no tones can be told apart any more. The print reaches pure black and pure white exactly, whatever grade you choose.
+- The **grade** follows Ilford's rule for the range from black to white.
+- The **Brightness** puts the middle tone of the picture at middle grey (zone V), with a curve that leaves black and white where they are. **The sky does not count**: with much sky the land decides the middle tone and the sky stays light. The sky is recognised at the top of the picture, so turn the negative the right way first.
+- A blank negative (only film base) and negatives on another profile stay as they are.
+- You first get a **proposal**. Nothing changes until you choose **Take the grades**; **Discard** throws it away, and **Put back grade and brightness of N negatives** puts the old values back.
+
+## Recommended order
+
+1. Choose the film base for the whole film (by hand on the scan, or with **Measure the whole film**).
+2. Choose **Set the whole film** and take the proposal.
+3. Adjust deviating negatives on [[light|Light]] with **Brightness** (the middle tone) or **Exposure** (everything lighter or darker): black and white stay fixed.
+
+## Clearing
+
+At the bottom are the same clear buttons as on [[frame|Frame]]: **Clear the settings of this picture** and **Clear the settings of the whole film**, with a question first and undo.
+""", },
+}
+
+# ------------------------------------------------------------------------------------------------------------------ Licht
+PAGES["light"] = {
+"nl": {"title": "Licht", "short": "Toon, zones, haze, texture, clarity en detail.",
+"lead": "Hier maak je het beeld af: de toon, de zones, en de laatste lokale correcties. De curve laat zien wat je instellingen met de toon doen.",
+"body": """
+## Toon en licht
+
+- **Tooncurve (Tone Profile)**: **Multigrade** is de standaard, een model van gradatiepapier voor zwart-wit (bij kleur geldt de tooncurve van de preset). Daarnaast staan Linear, Linear + Gamma en de profielen van LightCraft (Lab, Cinematic...).
+- **Gradatie (00 = zacht, 5 = hard)** bij Multigrade: de gradatie van het papier. Onder de schuif staat het dichtheidsbereik van dit negatief en welke gradatie Ilford daarbij adviseert; de middentoon blijft staan als je van gradatie wisselt. Bij een leeg negatief staat er dat het wordt afgedrukt als een gewoon negatief van de film: zwart, zoals de filmrand. Bij Linear + Gamma staan **Papiergamma** en een **Gradatie** die het beeld harder of zachter maakt rond zijn eigen midden.
+- De **curve** toont de invoer onderaan en de uitvoer opzij, met het histogram erachter. Alles wat als curve werkt zit erin: Belichting, Helderheid, Contrast, Schaduwen, Witclip, Zwartclip, de zones en meer. Linksboven staat het aandeel zwart, rechtsboven het aandeel wit.
+- **Belichting (Exposure)** loopt van −1,5 tot +1,5 stops en maakt alles lichter of donkerder.
+- **Helderheid (Brightness)** verplaatst de middentonen langs een curve die zwart en wit laat staan. Bij Multigrade loopt ze van −100 tot +100, bij de andere profielen van −50 tot +50.
+- **Contrast** (−100 tot +100) en **Schaduwen (Darks)**.
+- **Witclip**: lichten herstellen (+) of meer afknippen (−). **Zwartclip**: de donkerste tonen oplichten (+) of meer afknippen (−).
+- **Zwartniveau voor de printer** (donkerste waarde, 0 tot 40 van 255): het donkerste van het beeld ligt op dit niveau in plaats van op zuiver zwart, voor een printer die de donkerste tonen als één zwart afdrukt. Standaard 0.
+- **Meer toon-instellingen**: Lichten, Witten, Zwarten, Lab Glow, Lab Fade, Soft Highs en Soft Lows.
+
+## Zones
+
+Elf lange schuiven, één per zone van 0 (zwart) tot X (wit), met V als middengrijs. 1,0 is precies een stap van de zonebalk onder het beeld, ongeveer een stop. Een zone die je verschuift neemt de zones ernaast mee; **Veer naar de volgende zones (%)** bepaalt hoe zacht (standaard 70). Beweeg over een schuif om alleen die zone op het beeld te zien. **Zones terug op 0** zet ze terug.
+
+## Haze, texture en clarity
+
+Dezelfde bewerkingen als in LightCraft, op het eindbeeld: **Haze** haalt nevel weg (+) of voegt hem toe (−), **Texture** werkt op fijn detail, **Clarity** op lokaal contrast zonder halo. **Korrel sparen** haalt een deel van het effect weg waar het detail zo klein is als korrel. Bij 0 blijft het beeld precies zoals het was.
+
+## Detail: lokaal contrast en verscherpen
+
+- **Lokaal contrast** (min = zachter) met een **straal** in procenten van de lange zijde.
+- **Verscherpen (%)** met een **straal** in pixels van het volle formaat, **Detail** (laag = geen halo's langs harde randen) en **Masker** (spaart vlakke delen en korrel).
+- Verscherpen beoordeel je op 100 %: in een verkleind voorbeeld doet een straal onder de 0,4 pixel niets.
+
+## Kleur
+
+Alleen bij een negatief dat op kleur staat: **Witbalans**, **Auto-neutraal**, **Temp**, **Tint**, **Voor-verzadiging**, **Verzadiging**, **Kleurmodel** en de **Kleurbalans** van mids, highs en shadows. Bij zwart-wit doen de kleurinstellingen niets.
+
+## Onder het beeld
+
+De balk met **Zones** en **Clipping** (zie [[general|Aan de slag]]) helpt bij het beoordelen: rood is wit zonder tekening, blauw is zwart zonder tekening. Staat er "waarschijnlijk flets", dan heeft het beeld geen zuiver wit of zwart.
+""", },
+"en": {"title": "Light", "short": "Tone, zones, haze, texture, clarity and detail.",
+"lead": "Here you finish the picture: the tone, the zones and the last local corrections. The curve shows what your settings do to the tone.",
+"body": """
+## Tone and light
+
+- **Tone curve (Tone Profile)**: **Multigrade** is the default, a model of graded paper for black and white (for color the preset's own tone curve applies). Next to it are Linear, Linear + Gamma and LightCraft's profiles (Lab, Cinematic...).
+- **Grade (00 = soft, 5 = hard)** on Multigrade: the grade of the paper. Under the slider is the density range of this negative and which grade Ilford advises for it; the middle tone stays where it is when you change grade. For a blank negative it says it is printed as a normal negative of the film: black, like the film edge. On Linear + Gamma there are **Paper gamma** and a **Grade** that makes the picture harder or softer around its own middle.
+- The **curve** shows the input along the bottom and the output up the side, with the histogram behind it. Everything that acts as a curve is in it: Exposure, Brightness, Contrast, Darks, White clip, Black clip, the zones and more. Top left is the share of black, top right the share of white.
+- **Exposure** runs from −1.5 to +1.5 stops and makes everything lighter or darker.
+- **Brightness** moves the middle tones along a curve that leaves black and white where they are. On Multigrade it runs from −100 to +100, on the other profiles from −50 to +50.
+- **Contrast** (−100 to +100) and **Darks**.
+- **White clip**: recover highlights (+) or clip more (−). **Black clip**: lift the darkest tones (+) or clip more (−).
+- **Black level for the printer** (darkest value, 0 to 40 out of 255): the darkest part of the picture lies at this level instead of pure black, for a printer that prints the darkest tones as one black. Default 0.
+- **More tone settings**: Lights, Whites, Blacks, Lab Glow, Lab Fade, Soft Highs and Soft Lows.
+
+## Zones
+
+Eleven long sliders, one per zone from 0 (black) to X (white), with V as middle grey. 1.0 is exactly one step of the zone bar under the picture, about a stop. A zone you move takes its neighbours along; **Feather to the next zones (%)** sets how softly (default 70). Move over a slider to see only that zone on the picture. **Zones back to 0** puts them back.
+
+## Haze, texture and clarity
+
+The same operations as in LightCraft, on the finished picture: **Haze** removes haze (+) or adds it (−), **Texture** works on fine detail, **Clarity** on local contrast without a halo. **Spare grain** takes part of the effect away where the detail is as small as grain. At 0 the picture stays exactly as it was.
+
+## Detail: local contrast and sharpening
+
+- **Local contrast** (minus = softer) with a **radius** in percent of the long side.
+- **Sharpening (%)** with a **radius** in pixels at full size, **Detail** (low = no halos along hard edges) and **Masking** (spares flat areas and grain).
+- Judge sharpening at 100 %: in a reduced preview a radius under 0.4 pixel does nothing.
+
+## Color
+
+Only for a negative that is in color: **White balance**, **Auto neutral**, **Temp**, **Tint**, **Pre-saturation**, **Saturation**, **Color model** and the **Color balance** of mids, highs and shadows. For black and white the color settings do nothing.
+
+## Under the picture
+
+The bar with **Zones** and **Clipping** (see [[general|Getting started]]) helps you judge: red is white without detail, blue is black without detail. If it says "probably flat", the picture has no pure white or black.
+""", },
+}
+
+# ------------------------------------------------------------------------------------------------------------------ Retouch
+PAGES["retouch"] = {
+"nl": {"title": "Retouch", "short": "Stof, haren en krassen.",
+"lead": "Hier haal je stof, haren en krassen weg, met de hand of automatisch. De plekjes hoor je bij één negatief; het herstel gebeurt op de scan, vóór de conversie.",
+"body": """
+## Plekjes met de hand
+
+Kies eerst hoe een plekje wordt hersteld:
+
+- **Verwijderen**: ingevuld uit wat eromheen zit, met de korrel van de film erover.
+- **Heal**: de structuur van een andere plek (de bron), in de toon van de omgeving van het plekje. Het programma kiest zelf een schone bron vlakbij; sleep het blauwgroene rondje om de bron te verplaatsen.
+- **Clone**: de pixels van de bron zoals ze zijn.
+
+Klik op stof om het te herstellen. Wil je een haar of kras weghalen, houd dan de muisknop ingedrukt en sleep erlangs: er komt een rij plekjes langs de lijn en het herstel wordt gemaakt als je loslaat.
+
+- **Grootte (px)**, **Rand (feather)** en **Dekking (opacity)** gelden voor nieuwe plekjes en voor het gekozen plekje.
+- **Toon de plekjes** zet de rondjes uit of aan; het herstel blijft in het beeld.
+
+## Bediening
+
+- Het **muiswiel** maakt het rondje groter of kleiner (ook de toetsen `[` en `]` boven het beeld); **Ctrl + wiel** zoomt.
+- Het beeld verschuiven kan met **Ctrl + slepen**, de rechter of de middelste muisknop; gewoon slepen trekt een lijn.
+- **Rechtsklik** haalt een plekje weg, **Delete** het gekozen plekje, **Escape** laat het gekozen plekje los en **Ctrl + Z** haalt weg wat je laatst toevoegde (een klik of een hele lijn).
+
+## Stof laten zoeken
+
+- **Zoek stof (voorstel)** tekent blauwe cirkels om wat de detector vindt; klik er een aan om hem over te nemen, of neem ze allemaal over met **Alle N voorstellen overnemen**. Controleer ze: een voorstel kan ook beelddetail zijn. **Voorstellen wissen** gooit ze weg.
+- **Slim zoeken** zoekt ook op middengrijze delen (een grijze lucht) en beoordeelt elk plekje met een klein model; **Alleen rustige delen (lucht)** beperkt het tot vlakke delen, waar stof het best te zien is. **Gevoeligheid voorstel** bepaalt hoe streng.
+- **Mijn N plekjes wissen** haalt alle plekjes van dit negatief weg; **Mijn N plekjes terugzetten** zet ze terug.
+
+## Stof op de sensor: in de hele film zoeken
+
+Stof op de sensor zit in elke scan van een sessie op bijna dezelfde plaats. Kies het stof dus één keer, liefst op een leeg negatief (een blanco beeld, daar zie je het het best), en kies **Deze plekjes in de hele film zoeken**. Het programma zoekt de schaduw van elk plekje in de andere negatieven, tot ongeveer 20 pixels van de oorspronkelijke plek (ruim 3 minuten voor een film van 35 negatieven). Wat het vindt komt aan het eind bij de negatieven erbij, met dezelfde instellingen als het origineel; waar het beeld druk is wordt niets toegevoegd, want een reparatie zou daar meer kwaad doen dan het stof. **De N gezochte plekjes weer weghalen** haalt ze weer weg.
+
+## Automatisch (voor de conversie)
+
+- **Stof verwijderen** herstelt wat zeker stof is (kleine, scherpe, donkere stipjes), met een eigen gevoeligheid. **Haren en krassen verwijderen** doet hetzelfde voor haren en krassen.
+- **PSD met lagen**: een PSD krijgt de lagen **Basis**, **Retouch: stof en krassen** (met een laagmasker precies over het herstelde gebied) en per selectie van [[burn-dodge|Burn & Dodge]] een laag. Zo kun je later een verkeerd herstelde plek uit het masker schilderen.
+""", },
+"en": {"title": "Retouch", "short": "Dust, hairs and scratches.",
+"lead": "Here you remove dust, hairs and scratches, by hand or automatically. The spots belong to one negative; the repair is made on the scan, before the conversion.",
+"body": """
+## Spots by hand
+
+First choose how a spot is repaired:
+
+- **Remove**: filled in from what surrounds it, with the film grain on top.
+- **Heal**: the texture of another place (the source), in the tone of the spot's surroundings. The program picks a clean source nearby itself; drag the blue-green circle to move the source.
+- **Clone**: the pixels of the source as they are.
+
+Click on dust to repair it. To remove a hair or scratch, hold the mouse button down and drag along it: a row of spots is placed along the line and the repair is made when you let go.
+
+- **Size (px)**, **Edge (feather)** and **Opacity** hold for new spots and for the chosen spot.
+- **Show the spots** switches the circles off or on; the repair stays in the picture.
+
+## Controls
+
+- The **mouse wheel** makes the circle bigger or smaller (also the keys `[` and `]` over the picture); **Ctrl + wheel** zooms.
+- You can move the picture with **Ctrl + drag**, the right or the middle mouse button; plain dragging draws a line.
+- **Right click** removes a spot, **Delete** the chosen spot, **Escape** lets the chosen spot go and **Ctrl + Z** takes away what you added last (a click or a whole line).
+
+## Having dust looked for
+
+- **Find dust (proposal)** draws blue circles around what the detector finds; click one to take it, or take them all with **Take all N proposals**. Check them: a proposal can also be picture detail. **Clear proposals** throws them away.
+- **Smart search** also looks on mid-grey parts (a grey sky) and judges each spot with a small model; **Quiet parts only (sky)** limits it to flat parts, where dust shows best. **Sensitivity of the proposal** sets how strict.
+- **Clear my N spots** takes all spots of this negative away; **Put back my N spots** puts them back.
+
+## Dust on the sensor: looking in the whole film
+
+Dust on the sensor sits at nearly the same place in every scan of a session. So pick the dust once, preferably on a blank negative (a clear frame, where you see it best), and choose **Find these spots in the whole film**. The program looks for the shadow of each spot in the other negatives, up to about 20 pixels from the original place (a little over 3 minutes for a film of 35 negatives). What it finds is added to the negatives at the end, with the same settings as the original; where the picture is busy nothing is added, because a repair would do more harm than the dust there. **Remove the N spots that were found** takes them away again.
+
+## Automatic (before the conversion)
+
+- **Remove dust** repairs what is surely dust (small, sharp, dark specks), with its own sensitivity. **Remove hairs and scratches** does the same for hairs and scratches.
+- **Layered PSD**: a PSD gets the layers **Base**, **Retouch: dust and scratches** (with a layer mask exactly over the repaired area) and a layer for every selection of [[burn-dodge|Burn & Dodge]]. That way you can later paint a wrongly repaired spot out of the mask.
+""", },
+}
+
+# ------------------------------------------------------------------------------------------------------------------ Burn & Dodge
+PAGES["burn-dodge"] = {
+"nl": {"title": "Burn & Dodge", "short": "Delen van het beeld lichter of donkerder maken.",
+"lead": "Net als in de donkere kamer maak je een deel van het beeld donkerder (burn) of lichter (dodge). Je maakt een selectie en zegt wat er mee moet gebeuren. Het gebeurt als laatste stap, na alle andere correcties.",
+"body": """
+## Een selectie maken
+
+- **Nieuwe selectie** begint een selectie. Elke selectie heeft het gereedschap **Lijn (omsluiten)**: teken met de muis om het gebied heen; waar lijnen elkaar kruisen, of dicht bij elkaar of bij hun eigen begin komen, is het omsloten gebied de selectie.
+- Of kies **Kwast (verven)**: je verft over het beeld en wat je verft komt in de selectie. **Kwastgrootte** loopt van 10 tot 1000 pixels van de scan.
+- De pen **Toevoegen** (oranje) maakt de selectie, de pen **Verwijderen** (cyaan) haalt een gebied er weer uit. Shift = tijdelijk de andere pen.
+- **Laatste streek ongedaan** neemt het laatste terug; **Selectie leegmaken** haalt alles weg; **Selectie verwijderen** gooit de hele selectie weg.
+- Scrollen zoomt; de rechtermuisknop of Ctrl + slepen verschuift het beeld. **Selectie tonen (M)** (ook de toets **M**) zet de oranje vlek en lijnen op het beeld uit of aan, om te zien wat je wijzigingen doen.
+- **Lucht automatisch selecteren** zoekt het gladde gebied dat aan de bovenkant van het beeld hangt en maakt er een selectie van, die je daarna met de pennen kunt bijwerken. Het zoekt niets als er geen groot gebied aan de bovenkant hangt, of als het gladde gebied ook de onderkant vult (mist, een witte muur).
+
+## De selectie bijwerken
+
+- **Gladstrijken** rondt de omtrek af, **Zachte rand (veer)** maakt de overgang zacht en **Gaten dichten** bepaalt hoe ver lijnen uit elkaar mogen eindigen en toch sluiten.
+- **Omkeren** neemt alles behalve de selectie.
+
+## Wat er met de selectie gebeurt
+
+- **Lichter/donkerder in stops**: een stop is een stop; het licht wordt in lineair licht toegevoegd.
+- **Contrast (papiergraad)**: het contrast draait om de gemiddelde toon van de selectie.
+- **Licht vóór de toonkromme (houdt tekening in lichten)** (bij een lucht-selectie standaard aan): het licht gaat naar het negatief, zoals onder een vergroter. Een heldere lucht die door belichting, helderheid of contrast is afgeknepen heeft in de scan nog wolken; met het licht vóór de curve komen die terug.
+- **Zones in deze selectie**: dezelfde elf zoneschuiven als op [[light|Licht]], maar alleen binnen de selectie, met een eigen veer. Zo kun je in een stuk lucht de zones van de rest van de lucht lager zetten en de zones van de wolken op 0 laten.
+
+## Opgeslagen en geëxporteerd
+
+De selecties staan per negatief in `negconvert-instellingen.json`; er wordt niets in het RAW-bestand of de PSD achteraf aangepast. Zonder selecties is de uitvoer ongewijzigd. In een PSD met lagen krijgt elke selectie een laag **Burn & Dodge: naam (stops, contrast)** met de selectie als laagmasker ([[export|Export]]).
+""", },
+"en": {"title": "Burn & Dodge", "short": "Making parts of the picture lighter or darker.",
+"lead": "As in the darkroom you make a part of the picture darker (burn) or lighter (dodge). You make a selection and say what should happen to it. It happens as the last step, after all other corrections.",
+"body": """
+## Making a selection
+
+- **New selection** starts a selection. Every selection has the tool **Line (enclose)**: draw around the area with the mouse; where lines cross, or come close to each other or to their own start, the enclosed area is the selection.
+- Or choose **Brush (paint)**: you paint over the picture and what you paint goes into the selection. **Brush size** runs from 10 to 1000 pixels of the scan.
+- The pen **Add** (orange) makes the selection, the pen **Remove** (cyan) takes an area out again. Shift = the other pen for a moment.
+- **Undo last stroke** takes the last one back; **Clear selection** removes everything; **Delete selection** throws the whole selection away.
+- Scrolling zooms; the right mouse button or Ctrl + drag moves the picture. **Show selection (M)** (also the key **M**) switches the orange patch and lines on the picture off or on, to see what your changes do.
+- **Select the sky automatically** looks for the smooth area that hangs from the top of the picture and makes a selection of it, which you can then adjust with the pens. It finds nothing if no large area hangs from the top, or if the smooth area also fills the bottom (fog, a white wall).
+
+## Adjusting the selection
+
+- **Smooth** rounds the outline, **Soft edge (feather)** makes the transition soft and **Close gaps** sets how far lines may end apart and still close.
+- **Invert** takes everything except the selection.
+
+## What happens to the selection
+
+- **Lighter/darker in stops**: a stop is a stop; the light is added in linear light.
+- **Contrast (paper grade)**: the contrast turns round the average tone of the selection.
+- **Light before the tone curve (keeps detail in highlights)** (on by default for a sky selection): the light goes to the negative, as under an enlarger. A bright sky that exposure, brightness or contrast clipped still has clouds in the scan; with the light before the curve they come back.
+- **Zones in this selection**: the same eleven zone sliders as on [[light|Light]], but only inside the selection, with a feather of their own. That way, in a piece of sky you can lower the zones of the rest of the sky and leave the zones of the clouds at 0.
+
+## Kept and exported
+
+The selections are kept per negative in `negconvert-instellingen.json`; nothing in the RAW file or the PSD is changed afterwards. Without selections the output is unchanged. In a layered PSD every selection gets a layer **Burn & Dodge: name (stops, contrast)** with the selection as layer mask ([[export|Export]]).
+""", },
+}
+
+# ------------------------------------------------------------------------------------------------------------------ Kopiëren
+PAGES["copy"] = {
+"nl": {"title": "Kopiëren", "short": "Instellingen van het open negatief naar de rest van de film.",
+"lead": "Heb je één negatief goed staan, dan zet je hier (een deel van) zijn instellingen op de hele film of op één andere foto.",
+"body": """
+## Zo gebruik je het
+
+1. **Van** is het negatief dat open staat.
+2. Kies bij **Naar** alle andere negatieven van de film, of één negatief.
+3. Kies bij **Wat** de groepen die mee moeten. Beweeg over een groep voor een uitleg. De groepen zijn: *Spiegelen en draaien*, *Lenscorrectie*, *Film en uitvoer* (preset, grijs of kleur, tooncurve, gradatie, clips, meetrand, filmbasis), *Licht en toon*, *Zones*, *Kleur*, *Haze, texture en clarity*, *Detail*, *Stof en haren (automatisch)*, *Kader* en *Plekjes en selecties*.
+4. Klik op **Kopiëren**. De statusregel zegt naar hoeveel negatieven het ging en hoeveel instellingen veranderden.
+
+## Handige knoppen
+
+- **Alles**, **Niets** en **Standaard**. *Standaard* is alles behalve *Kader* en *Plekjes en selecties* (de handmatige plekjes en de selecties van [[burn-dodge|Burn & Dodge]]): die horen bij één foto en staan daarom eerst uit. Wil je ze toch meenemen, vink dan die groepen aan.
+- Wil je alleen het spiegelen overnemen, kies dan **Niets** en vink alleen **Spiegelen en draaien** aan.
+
+## Goed om te weten
+
+De groepen die je niet aanvinkt blijven bij de andere foto's zoals ze waren. Wat je kopieert wordt, zoals alle instellingen, bewaard in `negconvert-instellingen.json`.
+""", },
+"en": {"title": "Copy", "short": "Settings of the open negative to the rest of the film.",
+"lead": "When one negative is right, here you put (part of) its settings on the whole film or on one other picture.",
+"body": """
+## How to use it
+
+1. **From** is the negative that is open.
+2. Under **To** choose all other negatives of the film, or one negative.
+3. Under **What** choose the groups that should come along. Move over a group for an explanation. The groups are: *Mirror and rotate*, *Lens correction*, *Film and output* (preset, grey or color, tone curve, grade, clips, measuring border, film base), *Light and tone*, *Zones*, *Color*, *Haze, texture and clarity*, *Detail*, *Dust and hairs (automatic)*, *Frame* and *Spots and selections*.
+4. Click **Copy**. The status line says to how many negatives it went and how many settings changed.
+
+## Useful buttons
+
+- **All**, **None** and **Default**. *Default* is everything except *Frame* and *Spots and selections* (the hand-picked spots and the selections of [[burn-dodge|Burn & Dodge]]): those belong to one picture and are therefore off at first. To take them along anyway, tick those groups.
+- To take over only the mirroring, choose **None** and tick only **Mirror and rotate**.
+
+## Good to know
+
+The groups you do not tick stay as they were on the other pictures. What you copy is kept, like all settings, in `negconvert-instellingen.json`.
+""", },
+}
+
+# ------------------------------------------------------------------------------------------------------------------ Export
+PAGES["export"] = {
+"nl": {"title": "Export", "short": "PSD, TIFF, DNG of JPG schrijven, voor één negatief of de hele film.",
+"lead": "Hier schrijf je de resultaten. Wat er geschreven wordt staat standaard uit: je kiest het zelf, en het wordt niet per negatief bewaard.",
+"body": """
+## Wat er geschreven wordt
+
+- **PSD**: 16-bit, met lagen voor retouch en burn & dodge (zie [[retouch|Retouch]] en [[burn-dodge|Burn & Dodge]]). De samengevoegde afbeelding is het eindresultaat, dus programma's die lagen negeren tonen hetzelfde. Komt in `psd/`.
+- **TIFF**: 16-bit en vlak (zonder lagen), met alle correcties. Bij zwart-wit standaard drie gelijke kanalen (RGB), omdat sommige printprogramma's een 16-bit TIFF met één grijs kanaal niet lezen; kies *Kanalen: Grijs* voor één kanaal. Compressie is standaard *ZIP*; *LZW* en *geen* kunnen ook. Komt in `tiff/`.
+- **DNG**: lineair, 16-bit float, om verder te werken in darktable of LightCraft. Komt in `dng/`.
+- **JPG**: 8-bit, klein bestand om te delen of te versturen, op volle grootte. **Kwaliteit** van 1 tot 100 % (begint op 90 %): hoger bewaart meer detail en korrel, boven 90 % groeit het bestand snel met weinig zichtbaar verschil. Komt in `jpg/`.
+
+## Bestaande bestanden
+
+**Bestaande bestanden overschrijven** staat standaard uit. Bestaat het bestand dan al, dan blijft het staan en wordt het nieuwe `film_01-1.psd`, daarna `film_01-2.psd`, enzovoort (PSD, TIFF, DNG en JPG van één negatief krijgen hetzelfde nummer). Staat het vinkje aan, dan wordt het oude bestand vervangen. Onder de knoppen staat waar het heen gaat.
+
+## Omzetten
+
+- **Dit negatief omzetten** schrijft alleen het negatief dat open staat. Staat er niets aangevinkt, dan vraagt het programma eerst wat het moet worden.
+- **Hele film omzetten** verwerkt alle negatieven met hun eigen instellingen; het vraagt altijd eerst wat er geschreven moet worden. Bovenin staan dan de voortgang en een knop **Stop**.
+- Het blok **Negatieven kiezen voor het omzetten** (standaard dicht) klapt uit tot een lijst met een vinkje per negatief, met **Alles** en **Niets**. Zijn niet alle negatieven gekozen, dan staat er op de knop "N van de M negatieven omzetten" en worden alleen die omgezet. De keuze geldt voor de map die open is en wordt niet bewaard.
+- In de filmstrook betekent **klaar** dat er een PSD, TIFF, DNG of JPG van is.
+""", },
+"en": {"title": "Export", "short": "Writing PSD, TIFF, DNG or JPG, for one negative or the whole film.",
+"lead": "Here you write the results. What is written is off by default: you choose it yourself, and it is not kept per negative.",
+"body": """
+## What is written
+
+- **PSD**: 16-bit, with layers for retouch and burn & dodge (see [[retouch|Retouch]] and [[burn-dodge|Burn & Dodge]]). The merged image is the end result, so programs that ignore layers show the same. Goes in `psd/`.
+- **TIFF**: 16-bit and flat (no layers), with all corrections. For black and white three equal channels (RGB) by default, because some print programs do not read a 16-bit TIFF with one grey channel; choose *Channels: Grey* for one channel. Compression is *ZIP* by default; *LZW* and *none* are possible too. Goes in `tiff/`.
+- **DNG**: linear, 16-bit float, to go on with in darktable or LightCraft. Goes in `dng/`.
+- **JPG**: 8-bit, a small file to share or send, at full size. **Quality** from 1 to 100 % (starts at 90 %): higher keeps more detail and grain, above 90 % the file grows quickly with little visible difference. Goes in `jpg/`.
+
+## Existing files
+
+**Overwrite existing files** is off by default. If the file already exists it stays and the new one becomes `film_01-1.psd`, then `film_01-2.psd`, and so on (PSD, TIFF, DNG and JPG of one negative get the same number). With the box ticked the old file is replaced. Under the buttons is where it goes.
+
+## Converting
+
+- **Convert this negative** writes only the negative that is open. If nothing is ticked, the program first asks what it should be.
+- **Convert whole film** processes all negatives with their own settings; it always asks first what should be written. At the top you then see the progress and a **Stop** button.
+- The block **Choose the negatives to convert** (closed by default) unfolds to a list with a tick per negative, with **All** and **None**. If not all negatives are chosen, the button says "Convert N of the M negatives" and only those are converted. The choice holds for the folder that is open and is not kept.
+- In the film strip **done** means a PSD, TIFF, DNG or JPG of it exists.
+""", },
+}
+
+# ------------------------------------------------------------------------------------------------------------------ Instellingen
+PAGES["settings"] = {
+"nl": {"title": "Instellingen", "short": "De taal van het venster en of kleur getoond wordt.",
+"lead": "De instellingen van het venster zelf, niet van een negatief of een film.",
+"body": """
+## Taal / Language
+
+Kies **Nederlands** of **English**. De keuze geldt voor het venster en de meldingen (ook de regel onder het beeld en de laagnamen in een PSD die je dan maakt), gaat meteen in en wordt bewaard. Wat je zelf invult en bewaarde namen (zoals een selectie "Lucht") veranderen niet. De opdrachtregel blijft Nederlands. De Help opent in de taal van het venster.
+
+## Kleur
+
+**Kleur tonen op het tabblad Film** is standaard uit, want standaard is een film zwart-wit. Zet je het aan, dan krijgt [[film|Film]] onderaan een blok **Kleur** met de preset en de keuze Grijs / Kleur voor de hele film. Een film waarvan een negatief op kleur staat laat dat blok altijd zien. Aan de omzetting zelf verandert het vinkje niets.
+""", },
+"en": {"title": "Settings", "short": "The language of the window and whether color is shown.",
+"lead": "The settings of the window itself, not of a negative or a film.",
+"body": """
+## Language / Taal
+
+Choose **Nederlands** or **English**. The choice holds for the window and its messages (also the line under the picture and the layer names in a PSD you make then), takes effect at once and is kept. What you fill in yourself and saved names (such as a selection "Sky") do not change. The command line stays Dutch. Help opens in the language of the window.
+
+## Color
+
+**Show color on the Film tab** is off by default, because by default a film is black and white. Switch it on and [[film|Film]] gets a block **Color** at the bottom with the preset and the choice Grey / Color for the whole film. A film with a negative in color always shows that block. The box changes nothing about the conversion itself.
+""", },
+}
+
+CSS = """
+:root { --fg: #1b1b1b; --bg: #fafaf7; --muted: #5f5f5a; --line: #dcdcd3; --link: #0b5aa6; --card: #ffffff; --code: #eeeee6; }
+@media (prefers-color-scheme: dark) { :root { --fg: #e6e6e0; --bg: #17181a; --muted: #a0a09a; --line: #34363a; --link: #7db7f0; --card: #1f2124; --code: #2a2c30; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif; }
+header.top { border-bottom: 1px solid var(--line); background: var(--card); }
+header.top .in, main, footer.bot .in { max-width: 780px; margin: 0 auto; padding: 0 20px; }
+header.top .in { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-top: 12px; padding-bottom: 12px; flex-wrap: wrap; }
+header.top a.site { color: var(--fg); font-weight: 650; text-decoration: none; }
+header.top nav a { margin-left: 16px; }
+a { color: var(--link); }
+main { padding-top: 28px; padding-bottom: 40px; }
+h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 8px; }
+h2 { font-size: 1.25rem; margin: 2rem 0 .5rem; padding-top: .5rem; border-top: 1px solid var(--line); }
+p.lead { font-size: 1.1rem; color: var(--muted); margin: 0 0 1rem; }
+ul { padding-left: 1.3rem; }
+li { margin: .3rem 0; }
+code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: .92em ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+ol.modules, ul.modules { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: 10px; }
+ol.modules { counter-reset: stap; }
+ol.modules li, ul.modules li { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+ol.modules li { counter-increment: stap; }
+ol.modules li::before { content: counter(stap); float: left; margin-right: 12px; width: 1.6em; height: 1.6em; border-radius: 50%; background: var(--link); color: var(--bg); text-align: center; line-height: 1.6em; font-size: .9rem; font-weight: 650; }
+.modules a { font-weight: 650; text-decoration: none; display: block; }
+.modules a:hover { text-decoration: underline; }
+.modules span { color: var(--muted); font-size: .95rem; }
+.modules li > div { overflow: hidden; }
+.pager { display: flex; justify-content: space-between; gap: 12px; margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.pager a { text-decoration: none; padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+footer.bot { border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; padding: 14px 0 28px; }
+"""
+
+def inline(text):
+    t = html.escape(text, quote=False)
+    t = re.sub(r"`([^`]+)`", lambda m: "<code>" + m.group(1) + "</code>", t)
+    t = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", t)
+    t = re.sub(r"\[\[([a-z\-]+)\|([^\]]+)\]\]", lambda m: '<a href="' + m.group(1) + '.html">' + m.group(2) + "</a>", t)
+    t = re.sub(r"(?<![\w*])\*([^*\n]+)\*(?![\w*])", r"<em>\1</em>", t)
+    return t
+
+def body_html(text):
+    out, para, items = [], [], []
+    def flush_p():
+        nonlocal para
+        if para: out.append("<p>" + inline(" ".join(para)) + "</p>"); para = []
+    def flush_l():
+        nonlocal items
+        if items: out.append("<ul>\n" + "\n".join("<li>" + inline(i) + "</li>" for i in items) + "\n</ul>"); items = []
+    numbered = []
+    def flush_n():
+        nonlocal numbered
+        if numbered: out.append("<ol>\n" + "\n".join("<li>" + inline(i) + "</li>" for i in numbered) + "\n</ol>"); numbered = []
+    for line in text.strip().split("\n"):
+        s = line.rstrip()
+        if not s: flush_p(); flush_l(); flush_n(); continue
+        if s.startswith("## "): flush_p(); flush_l(); flush_n(); out.append("<h2>" + inline(s[3:]) + "</h2>"); continue
+        if s.startswith("- "): flush_p(); flush_n(); items.append(s[2:]); continue
+        m = re.match(r"(\d+)\. (.*)", s)
+        if m: flush_p(); flush_l(); numbered.append(m.group(2)); continue
+        flush_l(); flush_n(); para.append(s)
+    flush_p(); flush_l(); flush_n()
+    return "\n".join(out)
+
+def page(lang, slug, title, inner, prev=None, nxt=None, index=False):
+    T = TEXT[lang]
+    other = "../" + T["other_lang"] + "/" + ("index" if index else slug) + ".html"
+    pager = ""
+    if not index:
+        left = '<a href="%s.html">&larr; %s</a>' % (prev[0], prev[1]) if prev else '<a href="index.html">&larr; %s</a>' % T["home"]
+        right = '<a href="%s.html">%s &rarr;</a>' % (nxt[0], nxt[1]) if nxt else '<a href="index.html">%s</a>' % T["home"]
+        pager = '<div class="pager">%s%s</div>' % (left, right)
+    return """<!doctype html>
+<html lang="%s">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>%s: %s</title>
+<link rel="stylesheet" href="../stijl.css">
+</head>
+<body>
+<header class="top"><div class="in"><a class="site" href="index.html">%s</a><nav><a href="index.html">%s</a><a href="%s">%s</a></nav></div></header>
+<main>
+%s
+%s
+</main>
+<footer class="bot"><div class="in">%s</div></footer>
+</body>
+</html>
+""" % (lang, html.escape(TEXT[lang]["site"]), html.escape(title), html.escape(T["site"]), T["home"], other, T["other"], inner, pager, html.escape(T["foot"]))
+
+def build(out_dir):
+    names = {}
+    for lang in ("nl", "en"):
+        os.makedirs(os.path.join(out_dir, lang), exist_ok=True)
+        for slug in ORDER:
+            assert set(PAGES[slug]) == {"nl", "en"}, slug
+        names[lang] = {slug: PAGES[slug][lang]["title"] for slug in ORDER}
+    for lang in ("nl", "en"):
+        T = TEXT[lang]
+        # start page
+        order_list = "".join('<li><div><a href="%s.html">%s</a><span>%s</span></div></li>' % (s, html.escape(names[lang][s]), html.escape(PAGES[s][lang]["short"])) for s in ORDER[1:])
+        general = PAGES["general"][lang]
+        inner = "<h1>%s</h1>\n<p class=\"lead\">%s</p>\n<h2>%s</h2>\n<ul class=\"modules\"><li><div><a href=\"general.html\">%s</a><span>%s</span></div></li></ul>\n<h2>%s</h2>\n<ol class=\"modules\">%s</ol>\n<p>%s</p>" % (
+            html.escape(T["index_title"]), html.escape(T["index_lead"]), html.escape(T["index_more"]), html.escape(general["title"]), html.escape(general["short"]),
+            html.escape(T["index_order"]), order_list, inline(T["index_note"]))
+        with open(os.path.join(out_dir, lang, "index.html"), "w", encoding="utf-8") as f:
+            f.write(page(lang, "index", T["index_title"], inner, index=True))
+        for i, slug in enumerate(ORDER):
+            p = PAGES[slug][lang]
+            prev = (ORDER[i - 1], names[lang][ORDER[i - 1]]) if i > 0 else None
+            nxt = (ORDER[i + 1], names[lang][ORDER[i + 1]]) if i + 1 < len(ORDER) else None
+            inner = "<h1>%s</h1>\n<p class=\"lead\">%s</p>\n%s" % (html.escape(p["title"]), inline(p["lead"]), body_html(p["body"]))
+            with open(os.path.join(out_dir, lang, slug + ".html"), "w", encoding="utf-8") as f:
+                f.write(page(lang, slug, p["title"], inner, prev, nxt))
+    with open(os.path.join(out_dir, "stijl.css"), "w", encoding="utf-8") as f:
+        f.write(CSS.strip() + "\n")
+
+if __name__ == "__main__":
+    build(HIER)
+    print("hulppagina's gebouwd in", HIER)

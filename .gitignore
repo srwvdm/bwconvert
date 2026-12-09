@@ -1,0 +1,31 @@
+# built programs (the ones in the root are old copies), and what build.sh generates in lightcraft/
+/negconvert
+/negconvert-gui
+/lightcraft/target/
+/lightcraft/apps/
+/target/
+
+# the author's own sample pictures: not published (see README)
+/proefbeelden/
+
+# scans and results
+*.psd
+*.dng
+*.arw
+*.rw2
+*.ppm
+
+# training: libraries, logs, the author's contact sheets and archives
+tools/stof-test/libs/
+tools/stof-test/pristine/
+tools/stof-test/misaki/
+tools/stof-test/*.zip
+tools/stof-test/*.log
+__pycache__/
+*.pyc
+
+# editors and tools
+.claude/
+.vscode/
+.idea/
+*~

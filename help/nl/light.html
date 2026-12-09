@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>negconvert hulp: Licht</title>
+<link rel="stylesheet" href="../stijl.css">
+</head>
+<body>
+<header class="top"><div class="in"><a class="site" href="index.html">negconvert hulp</a><nav><a href="index.html">Start</a><a href="../en/light.html">English</a></nav></div></header>
+<main>
+<h1>Licht</h1>
+<p class="lead">Hier maak je het beeld af: de toon, de zones, en de laatste lokale correcties. De curve laat zien wat je instellingen met de toon doen.</p>
+<h2>Toon en licht</h2>
+<ul>
+<li><strong>Tooncurve (Tone Profile)</strong>: <strong>Multigrade</strong> is de standaard, een model van gradatiepapier voor zwart-wit (bij kleur geldt de tooncurve van de preset). Daarnaast staan Linear, Linear + Gamma en de profielen van LightCraft (Lab, Cinematic...).</li>
+<li><strong>Gradatie (00 = zacht, 5 = hard)</strong> bij Multigrade: de gradatie van het papier. Onder de schuif staat het dichtheidsbereik van dit negatief en welke gradatie Ilford daarbij adviseert; de middentoon blijft staan als je van gradatie wisselt. Bij een leeg negatief staat er dat het wordt afgedrukt als een gewoon negatief van de film: zwart, zoals de filmrand. Bij Linear + Gamma staan <strong>Papiergamma</strong> en een <strong>Gradatie</strong> die het beeld harder of zachter maakt rond zijn eigen midden.</li>
+<li>De <strong>curve</strong> toont de invoer onderaan en de uitvoer opzij, met het histogram erachter. Alles wat als curve werkt zit erin: Belichting, Helderheid, Contrast, Schaduwen, Witclip, Zwartclip, de zones en meer. Linksboven staat het aandeel zwart, rechtsboven het aandeel wit.</li>
+<li><strong>Belichting (Exposure)</strong> loopt van −1,5 tot +1,5 stops en maakt alles lichter of donkerder.</li>
+<li><strong>Helderheid (Brightness)</strong> verplaatst de middentonen langs een curve die zwart en wit laat staan. Bij Multigrade loopt ze van −100 tot +100, bij de andere profielen van −50 tot +50.</li>
+<li><strong>Contrast</strong> (−100 tot +100) en <strong>Schaduwen (Darks)</strong>.</li>
+<li><strong>Witclip</strong>: lichten herstellen (+) of meer afknippen (−). <strong>Zwartclip</strong>: de donkerste tonen oplichten (+) of meer afknippen (−).</li>
+<li><strong>Zwartniveau voor de printer</strong> (donkerste waarde, 0 tot 40 van 255): het donkerste van het beeld ligt op dit niveau in plaats van op zuiver zwart, voor een printer die de donkerste tonen als één zwart afdrukt. Standaard 0.</li>
+<li><strong>Meer toon-instellingen</strong>: Lichten, Witten, Zwarten, Lab Glow, Lab Fade, Soft Highs en Soft Lows.</li>
+</ul>
+<h2>Zones</h2>
+<p>Elf lange schuiven, één per zone van 0 (zwart) tot X (wit), met V als middengrijs. 1,0 is precies een stap van de zonebalk onder het beeld, ongeveer een stop. Een zone die je verschuift neemt de zones ernaast mee; <strong>Veer naar de volgende zones (%)</strong> bepaalt hoe zacht (standaard 70). Beweeg over een schuif om alleen die zone op het beeld te zien. <strong>Zones terug op 0</strong> zet ze terug.</p>
+<h2>Haze, texture en clarity</h2>
+<p>Dezelfde bewerkingen als in LightCraft, op het eindbeeld: <strong>Haze</strong> haalt nevel weg (+) of voegt hem toe (−), <strong>Texture</strong> werkt op fijn detail, <strong>Clarity</strong> op lokaal contrast zonder halo. <strong>Korrel sparen</strong> haalt een deel van het effect weg waar het detail zo klein is als korrel. Bij 0 blijft het beeld precies zoals het was.</p>
+<h2>Detail: lokaal contrast en verscherpen</h2>
+<ul>
+<li><strong>Lokaal contrast</strong> (min = zachter) met een <strong>straal</strong> in procenten van de lange zijde.</li>
+<li><strong>Verscherpen (%)</strong> met een <strong>straal</strong> in pixels van het volle formaat, <strong>Detail</strong> (laag = geen halo's langs harde randen) en <strong>Masker</strong> (spaart vlakke delen en korrel).</li>
+<li>Verscherpen beoordeel je op 100 %: in een verkleind voorbeeld doet een straal onder de 0,4 pixel niets.</li>
+</ul>
+<h2>Kleur</h2>
+<p>Alleen bij een negatief dat op kleur staat: <strong>Witbalans</strong>, <strong>Auto-neutraal</strong>, <strong>Temp</strong>, <strong>Tint</strong>, <strong>Voor-verzadiging</strong>, <strong>Verzadiging</strong>, <strong>Kleurmodel</strong> en de <strong>Kleurbalans</strong> van mids, highs en shadows. Bij zwart-wit doen de kleurinstellingen niets.</p>
+<h2>Onder het beeld</h2>
+<p>De balk met <strong>Zones</strong> en <strong>Clipping</strong> (zie <a href="general.html">Aan de slag</a>) helpt bij het beoordelen: rood is wit zonder tekening, blauw is zwart zonder tekening. Staat er "waarschijnlijk flets", dan heeft het beeld geen zuiver wit of zwart.</p>
+<div class="pager"><a href="conversion.html">&larr; Conversie</a><a href="retouch.html">Retouch &rarr;</a></div>
+</main>
+<footer class="bot"><div class="in">negconvert, de hulp hoort bij de versie van het programma waarmee je hem opende.</div></footer>
+</body>
+</html>

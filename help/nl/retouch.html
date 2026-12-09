@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>negconvert hulp: Retouch</title>
+<link rel="stylesheet" href="../stijl.css">
+</head>
+<body>
+<header class="top"><div class="in"><a class="site" href="index.html">negconvert hulp</a><nav><a href="index.html">Start</a><a href="../en/retouch.html">English</a></nav></div></header>
+<main>
+<h1>Retouch</h1>
+<p class="lead">Hier haal je stof, haren en krassen weg, met de hand of automatisch. De plekjes hoor je bij één negatief; het herstel gebeurt op de scan, vóór de conversie.</p>
+<h2>Plekjes met de hand</h2>
+<p>Kies eerst hoe een plekje wordt hersteld:</p>
+<ul>
+<li><strong>Verwijderen</strong>: ingevuld uit wat eromheen zit, met de korrel van de film erover.</li>
+<li><strong>Heal</strong>: de structuur van een andere plek (de bron), in de toon van de omgeving van het plekje. Het programma kiest zelf een schone bron vlakbij; sleep het blauwgroene rondje om de bron te verplaatsen.</li>
+<li><strong>Clone</strong>: de pixels van de bron zoals ze zijn.</li>
+</ul>
+<p>Klik op stof om het te herstellen. Wil je een haar of kras weghalen, houd dan de muisknop ingedrukt en sleep erlangs: er komt een rij plekjes langs de lijn en het herstel wordt gemaakt als je loslaat.</p>
+<ul>
+<li><strong>Grootte (px)</strong>, <strong>Rand (feather)</strong> en <strong>Dekking (opacity)</strong> gelden voor nieuwe plekjes en voor het gekozen plekje.</li>
+<li><strong>Toon de plekjes</strong> zet de rondjes uit of aan; het herstel blijft in het beeld.</li>
+</ul>
+<h2>Bediening</h2>
+<ul>
+<li>Het <strong>muiswiel</strong> maakt het rondje groter of kleiner (ook de toetsen <code>[</code> en <code>]</code> boven het beeld); <strong>Ctrl + wiel</strong> zoomt.</li>
+<li>Het beeld verschuiven kan met <strong>Ctrl + slepen</strong>, de rechter of de middelste muisknop; gewoon slepen trekt een lijn.</li>
+<li><strong>Rechtsklik</strong> haalt een plekje weg, <strong>Delete</strong> het gekozen plekje, <strong>Escape</strong> laat het gekozen plekje los en <strong>Ctrl + Z</strong> haalt weg wat je laatst toevoegde (een klik of een hele lijn).</li>
+</ul>
+<h2>Stof laten zoeken</h2>
+<ul>
+<li><strong>Zoek stof (voorstel)</strong> tekent blauwe cirkels om wat de detector vindt; klik er een aan om hem over te nemen, of neem ze allemaal over met <strong>Alle N voorstellen overnemen</strong>. Controleer ze: een voorstel kan ook beelddetail zijn. <strong>Voorstellen wissen</strong> gooit ze weg.</li>
+<li><strong>Slim zoeken</strong> zoekt ook op middengrijze delen (een grijze lucht) en beoordeelt elk plekje met een klein model; <strong>Alleen rustige delen (lucht)</strong> beperkt het tot vlakke delen, waar stof het best te zien is. <strong>Gevoeligheid voorstel</strong> bepaalt hoe streng.</li>
+<li><strong>Mijn N plekjes wissen</strong> haalt alle plekjes van dit negatief weg; <strong>Mijn N plekjes terugzetten</strong> zet ze terug.</li>
+</ul>
+<h2>Stof op de sensor: in de hele film zoeken</h2>
+<p>Stof op de sensor zit in elke scan van een sessie op bijna dezelfde plaats. Kies het stof dus één keer, liefst op een leeg negatief (een blanco beeld, daar zie je het het best), en kies <strong>Deze plekjes in de hele film zoeken</strong>. Het programma zoekt de schaduw van elk plekje in de andere negatieven, tot ongeveer 20 pixels van de oorspronkelijke plek (ruim 3 minuten voor een film van 35 negatieven). Wat het vindt komt aan het eind bij de negatieven erbij, met dezelfde instellingen als het origineel; waar het beeld druk is wordt niets toegevoegd, want een reparatie zou daar meer kwaad doen dan het stof. <strong>De N gezochte plekjes weer weghalen</strong> haalt ze weer weg.</p>
+<h2>Automatisch (voor de conversie)</h2>
+<ul>
+<li><strong>Stof verwijderen</strong> herstelt wat zeker stof is (kleine, scherpe, donkere stipjes), met een eigen gevoeligheid. <strong>Haren en krassen verwijderen</strong> doet hetzelfde voor haren en krassen.</li>
+<li><strong>PSD met lagen</strong>: een PSD krijgt de lagen <strong>Basis</strong>, <strong>Retouch: stof en krassen</strong> (met een laagmasker precies over het herstelde gebied) en per selectie van <a href="burn-dodge.html">Burn &amp; Dodge</a> een laag. Zo kun je later een verkeerd herstelde plek uit het masker schilderen.</li>
+</ul>
+<div class="pager"><a href="light.html">&larr; Licht</a><a href="burn-dodge.html">Burn & Dodge &rarr;</a></div>
+</main>
+<footer class="bot"><div class="in">negconvert, de hulp hoort bij de versie van het programma waarmee je hem opende.</div></footer>
+</body>
+</html>

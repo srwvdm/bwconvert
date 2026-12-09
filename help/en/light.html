@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>negconvert help: Light</title>
+<link rel="stylesheet" href="../stijl.css">
+</head>
+<body>
+<header class="top"><div class="in"><a class="site" href="index.html">negconvert help</a><nav><a href="index.html">Start</a><a href="../nl/light.html">Nederlands</a></nav></div></header>
+<main>
+<h1>Light</h1>
+<p class="lead">Here you finish the picture: the tone, the zones and the last local corrections. The curve shows what your settings do to the tone.</p>
+<h2>Tone and light</h2>
+<ul>
+<li><strong>Tone curve (Tone Profile)</strong>: <strong>Multigrade</strong> is the default, a model of graded paper for black and white (for color the preset's own tone curve applies). Next to it are Linear, Linear + Gamma and LightCraft's profiles (Lab, Cinematic...).</li>
+<li><strong>Grade (00 = soft, 5 = hard)</strong> on Multigrade: the grade of the paper. Under the slider is the density range of this negative and which grade Ilford advises for it; the middle tone stays where it is when you change grade. For a blank negative it says it is printed as a normal negative of the film: black, like the film edge. On Linear + Gamma there are <strong>Paper gamma</strong> and a <strong>Grade</strong> that makes the picture harder or softer around its own middle.</li>
+<li>The <strong>curve</strong> shows the input along the bottom and the output up the side, with the histogram behind it. Everything that acts as a curve is in it: Exposure, Brightness, Contrast, Darks, White clip, Black clip, the zones and more. Top left is the share of black, top right the share of white.</li>
+<li><strong>Exposure</strong> runs from −1.5 to +1.5 stops and makes everything lighter or darker.</li>
+<li><strong>Brightness</strong> moves the middle tones along a curve that leaves black and white where they are. On Multigrade it runs from −100 to +100, on the other profiles from −50 to +50.</li>
+<li><strong>Contrast</strong> (−100 to +100) and <strong>Darks</strong>.</li>
+<li><strong>White clip</strong>: recover highlights (+) or clip more (−). <strong>Black clip</strong>: lift the darkest tones (+) or clip more (−).</li>
+<li><strong>Black level for the printer</strong> (darkest value, 0 to 40 out of 255): the darkest part of the picture lies at this level instead of pure black, for a printer that prints the darkest tones as one black. Default 0.</li>
+<li><strong>More tone settings</strong>: Lights, Whites, Blacks, Lab Glow, Lab Fade, Soft Highs and Soft Lows.</li>
+</ul>
+<h2>Zones</h2>
+<p>Eleven long sliders, one per zone from 0 (black) to X (white), with V as middle grey. 1.0 is exactly one step of the zone bar under the picture, about a stop. A zone you move takes its neighbours along; <strong>Feather to the next zones (%)</strong> sets how softly (default 70). Move over a slider to see only that zone on the picture. <strong>Zones back to 0</strong> puts them back.</p>
+<h2>Haze, texture and clarity</h2>
+<p>The same operations as in LightCraft, on the finished picture: <strong>Haze</strong> removes haze (+) or adds it (−), <strong>Texture</strong> works on fine detail, <strong>Clarity</strong> on local contrast without a halo. <strong>Spare grain</strong> takes part of the effect away where the detail is as small as grain. At 0 the picture stays exactly as it was.</p>
+<h2>Detail: local contrast and sharpening</h2>
+<ul>
+<li><strong>Local contrast</strong> (minus = softer) with a <strong>radius</strong> in percent of the long side.</li>
+<li><strong>Sharpening (%)</strong> with a <strong>radius</strong> in pixels at full size, <strong>Detail</strong> (low = no halos along hard edges) and <strong>Masking</strong> (spares flat areas and grain).</li>
+<li>Judge sharpening at 100 %: in a reduced preview a radius under 0.4 pixel does nothing.</li>
+</ul>
+<h2>Color</h2>
+<p>Only for a negative that is in color: <strong>White balance</strong>, <strong>Auto neutral</strong>, <strong>Temp</strong>, <strong>Tint</strong>, <strong>Pre-saturation</strong>, <strong>Saturation</strong>, <strong>Color model</strong> and the <strong>Color balance</strong> of mids, highs and shadows. For black and white the color settings do nothing.</p>
+<h2>Under the picture</h2>
+<p>The bar with <strong>Zones</strong> and <strong>Clipping</strong> (see <a href="general.html">Getting started</a>) helps you judge: red is white without detail, blue is black without detail. If it says "probably flat", the picture has no pure white or black.</p>
+<div class="pager"><a href="conversion.html">&larr; Conversion</a><a href="retouch.html">Retouch &rarr;</a></div>
+</main>
+<footer class="bot"><div class="in">negconvert: this help belongs to the version of the program you opened it from.</div></footer>
+</body>
+</html>
