@@ -14,15 +14,15 @@
 <h2>Making a selection</h2>
 <ul>
 <li><strong>New selection</strong> starts a selection. Every selection has the tool <strong>Line (enclose)</strong>: draw around the area with the mouse; where lines cross, or come close to each other or to their own start, the enclosed area is the selection.</li>
-<li>Or choose <strong>Brush (paint)</strong>: you paint over the picture and what you paint goes into the selection. <strong>Brush size</strong> runs from 10 to 1000 pixels of the scan.</li>
-<li>The pen <strong>Add</strong> (orange) makes the selection, the pen <strong>Remove</strong> (cyan) takes an area out again. Shift = the other pen for a moment.</li>
+<li>Or choose <strong>Brush (paint)</strong>: you paint over the picture as you paint in the mask of Photoshop or GIMP. What you paint goes into the selection, fading out softly at the edge and without lines: you see it on the picture at once, as it will be. <strong>Brush size</strong> runs from 10 to 1000 pixels of the scan (keys <strong>[</strong> and <strong>]</strong>), <strong>Hardness</strong> sets how much of the brush is solid and how softly it fades out beyond that, and <strong>Opacity</strong> is what one pass over a spot gives. Every time you go over it again it builds on what is there: at 10 % opacity the first pass gives 10 %, the second 19 %, and ten passes together 65 %. You do not have to let go of the mouse button for that: going back and forth over the same spot in one stroke counts every time. One pass along it, however slowly, never gives more than the opacity, and a small wiggle within the brush counts as one pass. The keys <strong>1</strong> to <strong>0</strong> set the opacity to 10 % to 100 %.</li>
+<li>The pen <strong>Add</strong> (orange) makes the selection, the pen <strong>Remove</strong> (cyan) takes an area out again; with the brush it takes away at the opacity that is set, so 50 % makes what is there half as strong. Shift or the key <strong>X</strong> = the other pen for a moment.</li>
 <li><strong>Undo last stroke</strong> takes the last one back; <strong>Clear selection</strong> removes everything; <strong>Delete selection</strong> throws the whole selection away.</li>
 <li>Scrolling zooms; the right mouse button or Ctrl + drag moves the picture. <strong>Show selection (M)</strong> (also the key <strong>M</strong>) switches the orange patch and lines on the picture off or on, to see what your changes do.</li>
 <li><strong>Select the sky automatically</strong> looks for the smooth area that hangs from the top of the picture and makes a selection of it, which you can then adjust with the pens. It finds nothing if no large area hangs from the top, or if the smooth area also fills the bottom (fog, a white wall).</li>
 </ul>
 <h2>Adjusting the selection</h2>
 <ul>
-<li><strong>Smooth</strong> rounds the outline, <strong>Soft edge (feather)</strong> makes the transition soft and <strong>Close gaps</strong> sets how far lines may end apart and still close.</li>
+<li><strong>Smooth</strong> rounds the outline, <strong>Soft edge (feather)</strong> makes the transition soft and <strong>Close gaps</strong> sets how far lines may end apart and still close. These three work on the lines; the edge of a brush stroke follows from the hardness of that brush.</li>
 <li><strong>Invert</strong> takes everything except the selection.</li>
 </ul>
 <h2>What happens to the selection</h2>

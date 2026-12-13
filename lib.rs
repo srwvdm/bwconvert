@@ -19,7 +19,7 @@ mod paper;
 pub use paper::{MAX_BRIGHTNESS, GRADES, DEFAULT_GRADE, advised_grade, grade_index, grade_name, iso_range, parse_grade};
 pub use lens::{LensOptions, apply_with_grid, lens_names, profile_for, WARP_GRID};
 
-pub use dodge::{Mask, Region};
+pub use dodge::{Mask, Region, StrokeAccum};
 pub use copy::{copy_settings, standard_groups as standard_copy_groups, Group as CopyGroup, GROUPS as COPY_GROUPS};
 pub use zones::{zone0_max, zone10_min, compose_curves, contrast_curve, gamma_curve, ClipField, clip_field, clip_field_from_flags, curve_at as zone_curve_at, zone_curve, COLORS as ZONE_COLORS, ROMAN as ZONE_ROMAN, ZONES, ZoneField, ZoneLabel, lightness_of as zone_lightness, zone_field, zone_grid, zone_of};
 pub use dust::{Hair, Mode, Spot, find as find_dust, find_surround as find_dust_surround, find_ranked as find_dust_ranked, find_hairs, pick_source, remove_hairs, LogPicture, SpotShadow, spot_shadows, follow_spot, drop_strays, FOLLOW_SCALE};

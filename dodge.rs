@@ -12,11 +12,33 @@ use std::sync::{Arc, Mutex, OnceLock};
 /// Long edge, in pixels, of the working size a selection is made at (sampled smoothly when it is used).
 const MASK_EDGE: usize = 1280;
 
-/// A stroke of the brush: a line (in scan pixels) followed by a round tip of radius `r` (scan pixels) that adds to the selection
-/// or, with `add` off, takes away from it. `at` is the number of lines that were drawn before it (for taking things back in the
-/// order they were done).
+/// A stroke of the brush, as in the mask of Photoshop or GIMP: a line (in scan pixels) followed by a round tip of radius `r` (scan
+/// pixels) that adds to the selection or, with `add` off, takes away from it. `at` is the number of lines that were drawn before
+/// it (for taking things back in the order they were done).
+///
+/// The tip has a solid middle and a rim that fades out (`hardness`). One pass of the stroke over a spot gives `opacity`; where the stroke
+/// comes back over the spot (or a next stroke does) it goes on from what is there: at 10 % opacity the first pass makes 10 %, the
+/// second 19 % (see [`StrokeAccum`]).
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Paint { pub add: bool, pub r: f32, pub pts: Vec<[f32; 2]>, pub at: usize }
+pub struct Paint {
+    pub add: bool,
+    pub r: f32,
+    pub pts: Vec<[f32; 2]>,
+    pub at: usize,
+    /// What one stroke gives where the tip is solid, 0..1.
+    #[serde(default = "full_opacity")]
+    pub opacity: f32,
+    /// The part of the tip's radius that is solid, 0..1: from there to the rim the tip fades out (1 is a sharp edge).
+    #[serde(default = "default_hardness")]
+    pub hardness: f32,
+}
+
+fn full_opacity() -> f32 { 1.0 }
+
+/// The hardness of the brush when nothing else is chosen, and of strokes made before the hardness was kept.
+pub const DEFAULT_HARDNESS: f32 = 0.5;
+
+fn default_hardness() -> f32 { DEFAULT_HARDNESS }
 
 /// One selection with what is done to it. The lines are in scan pixels, so they stay put when the picture area changes.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -75,9 +97,9 @@ impl Region {
         self.log.push(cut);
     }
 
-    /// Adds a stroke of the brush (`add`: to the selection, otherwise taken away from it).
-    pub fn add_paint(&mut self, add: bool, r: f32, pts: Vec<[f32; 2]>) {
-        self.paint.push(Paint { add, r, pts, at: self.log.len() });
+    /// Adds a stroke of the brush (`add`: to the selection, otherwise taken away from it) with the opacity and hardness it was made with.
+    pub fn add_paint(&mut self, add: bool, r: f32, opacity: f32, hardness: f32, pts: Vec<[f32; 2]>) {
+        self.paint.push(Paint { add, r, pts, at: self.log.len(), opacity: opacity.clamp(0.0, 1.0), hardness: hardness.clamp(0.0, 1.0) });
     }
 
     /// Whether anything is selected by hand or by a search: lines or brush strokes.
@@ -210,26 +232,100 @@ fn enclosed(strokes: &[Vec<[f32; 2]>], r: &Region, (mw, mh): (usize, usize), sc:
 /// what lies beyond the picture is put on its edge.
 const MARGIN: f32 = 0.0;
 
-/// One brush stroke on the selection at the working size: a round tip placed along the line, close enough together to leave no gaps.
-fn stamp(sel: &mut [f32], (mw, mh): (usize, usize), p: &Paint, sc: f32, to_cut: &dyn Fn(f32, f32) -> (f32, f32)) {
-    let rm = (p.r * sc).max(1.0);
-    let pts: Vec<(f32, f32)> = p.pts.iter().map(|q| { let (x, y) = to_cut(q[0], q[1]); (x * sc, y * sc) }).collect();
-    let value = if p.add { 1.0 } else { 0.0 };
-    let mut disc = |cx: f32, cy: f32| {
-        let (x0, x1) = (((cx - rm).floor().max(0.0)) as usize, ((cx + rm).ceil().min(mw as f32 - 1.0)) as usize);
-        let (y0, y1) = (((cy - rm).floor().max(0.0)) as usize, ((cy + rm).ceil().min(mh as f32 - 1.0)) as usize);
-        if cx + rm < 0.0 || cy + rm < 0.0 { return; }
-        for y in y0..=y1 { for x in x0..=x1 {
-            let (dx, dy) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
-            if dx * dx + dy * dy <= rm * rm { sel[y * mw + x] = value; }
-        } }
-    };
-    if pts.len() == 1 { disc(pts[0].0, pts[0].1); }
-    for pair in pts.windows(2) {
-        let (a, b) = (pair[0], pair[1]);
-        let steps = ((b.0 - a.0).hypot(b.1 - a.1) / (rm * 0.35).max(0.5)).ceil().max(1.0) as usize;
-        for k in 0..=steps { let f = k as f32 / steps as f32; disc(a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f); }
+/// How much of the brush tip covers a spot at distance `d` from its centre: 1 in the solid middle (a share `hardness` of the radius `r`),
+/// falling smoothly to 0 at the rim. A hardness of 1 still has an edge about a pixel wide, so that it is not jagged.
+pub fn tip(d: f32, r: f32, hardness: f32) -> f32 {
+    let w = ((1.0 - hardness.clamp(0.0, 1.0)) * r).max(1.0).min(r.max(1e-3));
+    let inner = r - w;
+    if d <= inner { 1.0 } else if d >= r { 0.0 } else { let t = (d - inner) / w; 1.0 - t * t * (3.0 - 2.0 * t) }
+}
+
+/// A brush stroke laid on a grid of `w` x `h` cells while it is made (or, in [`lay`], all at once).
+///
+/// The stroke is a path of places of the tip. Every time the path comes over a cell it is a *pass* over it: the cell is under the tip for
+/// a stretch of the path, and gets the largest share of the tip it has in that stretch times the `opacity`. When the path has left
+/// the cell and comes back, that is a next pass, and it goes on from what the earlier ones made (`1 - (1 - a)(1 - b)...`), as a brush
+/// does in the mask of Photoshop or GIMP: at 10 % opacity the first pass makes 10 %, the second 19 %, ten of them 65 %. Along one
+/// pass nothing builds up (a straight line is as even as its tip), however many points the mouse gave on the way, and it does not
+/// matter whether the button was let go between two passes or not.
+pub struct StrokeAccum {
+    w: usize,
+    h: usize,
+    r: f32,
+    hardness: f32,
+    opacity: f32,
+    /// The largest share of the tip the cell has had in the pass it is in now, and the segment of the path that last covered it (0: none yet).
+    run: Vec<f32>,
+    last: Vec<u32>,
+    /// What the earlier passes of the cell leave: the product of `1 - opacity * share`.
+    keep: Vec<f32>,
+    prev: Option<(f32, f32)>,
+    seg: u32,
+}
+
+impl StrokeAccum {
+    /// A stroke on a grid of `w` x `h` cells with a tip of radius `r` cells.
+    pub fn new((w, h): (usize, usize), r: f32, hardness: f32, opacity: f32) -> Self {
+        Self { w, h, r: r.max(1e-3), hardness, opacity: opacity.clamp(0.0, 1.0), run: vec![0.0; w * h], last: vec![0; w * h], keep: vec![1.0; w * h], prev: None, seg: 0 }
     }
+
+    /// The tip goes on to `p` (in cells): the first call is the place where the stroke starts (one dab), every next one a stretch of the path.
+    pub fn push(&mut self, p: (f32, f32)) {
+        let a = self.prev.unwrap_or(p);
+        self.prev = Some(p);
+        self.seg += 1;
+        let (w, h, r) = (self.w, self.h, self.r);
+        let (lo_x, hi_x) = ((a.0.min(p.0) - r).floor().max(0.0), (a.0.max(p.0) + r).ceil().min(w as f32 - 1.0));
+        let (lo_y, hi_y) = ((a.1.min(p.1) - r).floor().max(0.0), (a.1.max(p.1) + r).ceil().min(h as f32 - 1.0));
+        if hi_x < lo_x || hi_y < lo_y { return; }
+        let (dx, dy) = (p.0 - a.0, p.1 - a.1);
+        let len2 = dx * dx + dy * dy;
+        for y in lo_y as usize..=hi_y as usize { for x in lo_x as usize..=hi_x as usize {
+            let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+            let t = if len2 > 0.0 { (((px - a.0) * dx + (py - a.1) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
+            let d = (px - a.0 - t * dx).hypot(py - a.1 - t * dy);
+            if d >= r { continue; }
+            let c = tip(d, r, self.hardness);
+            if c <= 0.0 { continue; }
+            let i = y * w + x;
+            // the same pass goes on when the last stretch covered the cell too and the tip was still over it where that one ended
+            // (the corner of the path): otherwise the path went off and came back over it, which is a next pass
+            let goes_on = self.last[i] + 1 == self.seg && (px - a.0).hypot(py - a.1) < r;
+            if goes_on { if c > self.run[i] { self.run[i] = c; } }
+            else { if self.last[i] != 0 { self.keep[i] *= 1.0 - self.opacity * self.run[i]; } self.run[i] = c; }
+            self.last[i] = self.seg;
+        } }
+    }
+
+    /// How much the stroke has made of cell `i` so far, 0..1 (the pass the path is in now included).
+    pub fn alpha(&self, i: usize) -> f32 { 1.0 - self.keep[i] * (1.0 - self.opacity * self.run[i]) }
+
+    /// The cells of the grid and what the stroke has made of them, row by row.
+    pub fn alphas(&self) -> impl Iterator<Item = f32> + '_ { (0..self.w * self.h).map(|i| self.alpha(i)) }
+}
+
+/// One brush stroke on the selection at the working size. The stroke is made as a whole (see [`StrokeAccum`]) and then laid on what is
+/// there: adding goes on from the present value (`m + (1 - m) * a`), taking away lowers it (`m * (1 - a)`), as a brush does in the mask
+/// of Photoshop or GIMP.
+fn lay(sel: &mut [f32], (mw, mh): (usize, usize), p: &Paint, sc: f32, to_cut: &dyn Fn(f32, f32) -> (f32, f32)) {
+    let rm = (p.r * sc).max(1.0);
+    let pts: Vec<(f32, f32)> = p.pts.iter().map(|q| { let (x, y) = to_cut(q[0], q[1]); (x * sc, y * sc) }).filter(|q| q.0.is_finite() && q.1.is_finite()).collect();
+    if pts.is_empty() { return; }
+    // only the part of the picture the stroke can reach
+    let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+    for q in &pts { x0 = x0.min(q.0); y0 = y0.min(q.1); x1 = x1.max(q.0); y1 = y1.max(q.1); }
+    let (bx0, by0) = ((x0 - rm - 1.0).floor().max(0.0) as usize, (y0 - rm - 1.0).floor().max(0.0) as usize);
+    let (bx1, by1) = (((x1 + rm + 1.0).ceil().min(mw as f32) as usize), ((y1 + rm + 1.0).ceil().min(mh as f32) as usize));
+    if bx1 <= bx0 || by1 <= by0 { return; }
+    let (bw, bh) = (bx1 - bx0, by1 - by0);
+    let mut stroke = StrokeAccum::new((bw, bh), rm, p.hardness, p.opacity);
+    for q in &pts { stroke.push((q.0 - bx0 as f32, q.1 - by0 as f32)); }
+    for y in 0..bh { for x in 0..bw {
+        let a = stroke.alpha(y * bw + x);
+        if a <= 0.0 { continue; }
+        let m = &mut sel[(by0 + y) * mw + bx0 + x];
+        *m = if p.add { *m + (1.0 - *m) * a } else { *m * (1.0 - a) };
+    } }
 }
 
 /// Builds the soft selection of a region: what the adding lines enclose, minus what the cutting lines enclose, smoothed
@@ -239,14 +335,19 @@ fn build(r: &Region, cw: usize, ch: usize, to_cut: &dyn Fn(f32, f32) -> (f32, f3
     let dims = (((cw as f32 * sc).round() as usize).max(8), ((ch as f32 * sc).round() as usize).max(8));
     let (mw, mh) = dims;
     if !r.has_shape() { return Mask::empty(mw, mh); }
-    let mut sel = enclosed(&r.strokes, r, dims, sc, to_cut).unwrap_or_else(|| vec![0.0; mw * mh]);
-    if let Some(cut) = enclosed(&r.cuts, r, dims, sc, to_cut) {
-        for (s, c) in sel.iter_mut().zip(&cut) { if *c > 0.5 { *s = 0.0; } }
-    }
-    // the brush last: what it adds is in, what it takes away is out, in the order it was used
-    for p in &r.paint { stamp(&mut sel, (mw, mh), p, sc, to_cut); }
-    let soft = gaussian(&Plane::from_fn(mw, mh, |x, y| sel[y * mw + x]), (r.feather.clamp(0.0, 100.0) * 1.2).max(1.5));
-    Mask { w: mw, h: mh, a: soft.data.iter().map(|v| v.clamp(0.0, 1.0)).collect() }
+    // the lines: what they enclose, minus what the cutting lines enclose, with the soft edge of the slider
+    let mut a: Vec<f32> = if r.strokes.is_empty() && r.cuts.is_empty() { vec![0.0; mw * mh] } else {
+        let mut sel = enclosed(&r.strokes, r, dims, sc, to_cut).unwrap_or_else(|| vec![0.0; mw * mh]);
+        if let Some(cut) = enclosed(&r.cuts, r, dims, sc, to_cut) {
+            for (s, c) in sel.iter_mut().zip(&cut) { if *c > 0.5 { *s = 0.0; } }
+        }
+        let soft = gaussian(&Plane::from_fn(mw, mh, |x, y| sel[y * mw + x]), (r.feather.clamp(0.0, 100.0) * 1.2).max(1.5));
+        soft.data.iter().map(|v| v.clamp(0.0, 1.0)).collect()
+    };
+    // the brush last, in the order it was used, with the softness and opacity each stroke was made with (the slider's soft edge is not
+    // laid over it: the edge of a stroke is the hardness of its tip)
+    for p in &r.paint { lay(&mut a, (mw, mh), p, sc, to_cut); }
+    Mask { w: mw, h: mh, a }
 }
 
 static CACHE: OnceLock<Mutex<HashMap<u64, Arc<Mask>>>> = OnceLock::new();
@@ -256,7 +357,7 @@ static CACHE: OnceLock<Mutex<HashMap<u64, Arc<Mask>>>> = OnceLock::new();
 pub fn mask_for(r: &Region, cw: usize, ch: usize, area: u64, to_cut: &dyn Fn(f32, f32) -> (f32, f32)) -> Arc<Mask> {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     (cw, ch, area, r.feather.to_bits(), r.smooth.to_bits(), r.gap.to_bits()).hash(&mut h);
-    for p in &r.paint { (p.add, p.r.to_bits(), p.pts.len()).hash(&mut h); for q in &p.pts { (q[0].to_bits(), q[1].to_bits()).hash(&mut h); } }
+    for p in &r.paint { (p.add, p.r.to_bits(), p.pts.len(), p.opacity.to_bits(), p.hardness.to_bits()).hash(&mut h); for q in &p.pts { (q[0].to_bits(), q[1].to_bits()).hash(&mut h); } }
     for (tag, set) in [(0u8, &r.strokes), (1u8, &r.cuts)] { tag.hash(&mut h); for s in set { s.len().hash(&mut h); for p in s { (p[0].to_bits(), p[1].to_bits()).hash(&mut h); } } }
     let key = h.finish();
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
@@ -523,18 +624,18 @@ mod tests {
         let (cw, ch) = (2000usize, 1500usize);
         // a stroke across the picture with a tip of 100 pixels radius selects a band of 200 pixels
         let mut r = Region { feather: 0.0, ..Region::default() };
-        r.add_paint(true, 100.0, vec![[300.0, 700.0], [1700.0, 700.0]]);
+        r.add_paint(true, 100.0, 1.0, 1.0, vec![[300.0, 700.0], [1700.0, 700.0]]);
         let m = build(&r, cw, ch, &identity);
         assert!(inside(&m, cw, ch, 1000.0, 700.0) > 0.95 && inside(&m, cw, ch, 1000.0, 780.0) > 0.9, "on the stroke");
         assert!(inside(&m, cw, ch, 1000.0, 400.0) < 0.05 && inside(&m, cw, ch, 100.0, 700.0) < 0.05, "off the stroke");
         // one click is a round dot
         let mut dot = Region { feather: 0.0, ..Region::default() };
-        dot.add_paint(true, 100.0, vec![[1000.0, 700.0]]);
+        dot.add_paint(true, 100.0, 1.0, 1.0, vec![[1000.0, 700.0]]);
         let m = build(&dot, cw, ch, &identity);
         assert!(inside(&m, cw, ch, 1000.0, 700.0) > 0.95 && inside(&m, cw, ch, 1000.0, 900.0) < 0.05);
         // taking away from a selection made with a line, in the middle of it
         let mut ring = Region { feather: 0.0, strokes: vec![circle(1000.0, 700.0, 450.0, 0.0, std::f32::consts::TAU)], ..Region::default() };
-        ring.add_paint(false, 60.0, vec![[900.0, 700.0], [1100.0, 700.0]]);
+        ring.add_paint(false, 60.0, 1.0, 1.0, vec![[900.0, 700.0], [1100.0, 700.0]]);
         let m = build(&ring, cw, ch, &identity);
         assert!(inside(&m, cw, ch, 1000.0, 700.0) < 0.1, "painted away");
         assert!(inside(&m, cw, ch, 1000.0, 1000.0) > 0.9, "the rest stays");
@@ -546,9 +647,9 @@ mod tests {
         let mut r = Region::default();
         let line = vec![[0.0, 0.0], [10.0, 10.0]];
         r.add_stroke(line.clone(), false);
-        r.add_paint(true, 10.0, line.clone());
+        r.add_paint(true, 10.0, 1.0, 0.5, line.clone());
         r.add_stroke(line.clone(), true);
-        r.add_paint(false, 10.0, line.clone());
+        r.add_paint(false, 10.0, 1.0, 0.5, line.clone());
         assert_eq!((r.strokes.len(), r.cuts.len(), r.paint.len()), (1, 1, 2));
         r.undo_stroke(); // the last brush stroke
         assert_eq!((r.strokes.len(), r.cuts.len(), r.paint.len()), (1, 1, 1));
@@ -556,9 +657,106 @@ mod tests {
         assert_eq!((r.strokes.len(), r.cuts.len(), r.paint.len()), (1, 0, 1));
         r.undo_stroke(); // the first brush stroke
         assert_eq!((r.strokes.len(), r.cuts.len(), r.paint.len()), (1, 0, 0));
-        r.add_paint(true, 5.0, line);
+        r.add_paint(true, 5.0, 1.0, 0.5, line);
         r.clear_strokes();
         assert!(!r.has_shape() && r.log.is_empty());
+    }
+
+    /// A region with one stroke of the brush and nothing else, at a size where one scan pixel is 0.64 of a cell.
+    fn painted(strokes: &[(bool, f32, f32, f32, Vec<[f32; 2]>)]) -> Mask {
+        let mut r = Region { feather: 100.0, ..Region::default() };
+        for (add, radius, opacity, hardness, pts) in strokes { r.add_paint(*add, *radius, *opacity, *hardness, pts.clone()); }
+        build(&r, 2000, 1500, &identity)
+    }
+
+    #[test]
+    fn the_tip_is_solid_in_the_middle_and_fades_out_to_the_rim_as_hard_as_chosen() {
+        // soft: one in the middle, half way at half the radius, nothing at the rim
+        assert!((tip(0.0, 100.0, 0.0) - 1.0).abs() < 1e-4 && (tip(50.0, 100.0, 0.0) - 0.5).abs() < 0.01 && tip(100.0, 100.0, 0.0) == 0.0);
+        // half hard: solid to half the radius, then fading
+        assert_eq!(tip(49.0, 100.0, 0.5), 1.0);
+        assert!((tip(75.0, 100.0, 0.5) - 0.5).abs() < 0.01 && tip(100.0, 100.0, 0.5) == 0.0);
+        // hard: solid up to about a pixel from the rim
+        assert_eq!(tip(98.0, 100.0, 1.0), 1.0);
+        assert!((tip(99.5, 100.0, 1.0) - 0.5).abs() < 0.01 && tip(100.5, 100.0, 1.0) == 0.0);
+        // never more than 1 or less than 0, and a smaller distance never gives less
+        for h in [0.0, 0.3, 1.0] { let mut last = 1.0; for k in 0..=120 { let v = tip(k as f32, 100.0, h); assert!((0.0..=1.0).contains(&v) && v <= last + 1e-6); last = v; } }
+    }
+
+    #[test]
+    fn a_soft_brush_fades_at_its_edge_and_a_hard_one_does_not_and_the_soft_edge_slider_does_not_blur_either() {
+        let dot = vec![[1000.0, 700.0]];
+        let soft = painted(&[(true, 100.0, 1.0, 0.0, dot.clone())]);
+        let (centre, half, rim) = (inside(&soft, 2000, 1500, 1000.0, 700.0), inside(&soft, 2000, 1500, 1050.0, 700.0), inside(&soft, 2000, 1500, 1098.0, 700.0));
+        assert!(centre > 0.95 && (0.35..0.65).contains(&half) && rim < 0.1, "{centre} {half} {rim}");
+        // hard, with the soft-edge slider of the lines at its widest: the edge of the stroke is still sharp
+        let hard = painted(&[(true, 100.0, 1.0, 1.0, dot)]);
+        assert!(inside(&hard, 2000, 1500, 1090.0, 700.0) > 0.9 && inside(&hard, 2000, 1500, 1110.0, 700.0) < 0.1);
+    }
+
+    #[test]
+    fn passes_build_up_like_a_brush_in_photoshop_or_gimp_also_without_letting_go_of_the_button_but_one_pass_does_not() {
+        let line = vec![[500.0, 700.0], [1500.0, 700.0]];
+        let at = |m: &Mask| inside(m, 2000, 1500, 1000.0, 700.0);
+        // 10 % opacity: one stroke gives 10 %, the next goes on from there (19 %), ten of them give 1 - 0.9^10 = 65 %
+        assert!((at(&painted(&[(true, 100.0, 0.1, 1.0, line.clone())])) - 0.1).abs() < 0.01);
+        assert!((at(&painted(&[(true, 100.0, 0.1, 1.0, line.clone()), (true, 100.0, 0.1, 1.0, line.clone())])) - 0.19).abs() < 0.01);
+        let ten: Vec<_> = (0..10).map(|_| (true, 100.0, 0.1, 1.0, line.clone())).collect();
+        assert!((at(&painted(&ten)) - (1.0 - 0.9f32.powi(10))).abs() < 0.015);
+        // one stroke that goes back and forth over the place, the button held all the time: every pass over it counts, as a stroke of its own
+        let back_and_forth = vec![[500.0, 700.0], [1500.0, 700.0], [500.0, 700.0], [1500.0, 700.0], [500.0, 700.0]];
+        assert!((at(&painted(&[(true, 100.0, 0.1, 1.0, back_and_forth.clone())])) - (1.0 - 0.9f32.powi(4))).abs() < 0.01, "four passes");
+        // the same with a point every few pixels, as a mouse gives them
+        let dense: Vec<[f32; 2]> = (0..=400).map(|i| { let t = i as f32 / 100.0; let x = if (t as usize) % 2 == 0 { 500.0 + (t.fract()) * 1000.0 } else { 1500.0 - (t.fract()) * 1000.0 }; [x, 700.0] }).collect();
+        assert!((at(&painted(&[(true, 100.0, 0.1, 1.0, dense)])) - (1.0 - 0.9f32.powi(4))).abs() < 0.015, "four passes with many points");
+        // a pass that turns round while it is still under the tip is one pass (a small wiggle does not pile up), and so is a standing click
+        let wiggle: Vec<[f32; 2]> = (0..=40).map(|i| [950.0 + if i % 2 == 0 { 0.0 } else { 40.0 }, 700.0]).collect();
+        assert!((at(&painted(&[(true, 100.0, 0.1, 1.0, wiggle)])) - 0.1).abs() < 0.01, "a wiggle within the tip is one pass");
+        // two lines that cross: the crossing has two passes, the rest one
+        let across = vec![[1000.0, 400.0], [1000.0, 1000.0]];
+        let cross = painted(&[(true, 100.0, 0.1, 1.0, vec![[500.0, 700.0], [1500.0, 700.0], [1500.0, 1000.0], [1000.0, 1000.0], [1000.0, 400.0]])]);
+        assert!((at(&cross) - (1.0 - 0.9f32.powi(2))).abs() < 0.01, "the crossing {}", at(&cross));
+        assert!((inside(&cross, 2000, 1500, 1300.0, 700.0) - 0.1).abs() < 0.01 && !across.is_empty());
+        // taking away works the same way: half of what is there, then half of that
+        let full = (true, 100.0, 1.0, 1.0, line.clone());
+        assert!((at(&painted(&[full.clone(), (false, 100.0, 0.5, 1.0, line.clone())])) - 0.5).abs() < 0.01);
+        assert!((at(&painted(&[full.clone(), (false, 100.0, 0.5, 1.0, line.clone()), (false, 100.0, 0.5, 1.0, line.clone())])) - 0.25).abs() < 0.01);
+        // the order matters: taking away from nothing, then adding, leaves what was added
+        assert!((at(&painted(&[(false, 100.0, 1.0, 1.0, line.clone()), (true, 100.0, 0.4, 1.0, line)])) - 0.4).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_stroke_is_even_along_its_length_and_does_not_depend_on_how_many_points_the_mouse_gave() {
+        // a straight stroke has the same value everywhere along it, also where the points are far apart
+        let straight = painted(&[(true, 60.0, 0.5, 0.5, vec![[300.0, 700.0], [900.0, 700.0], [1700.0, 700.0]])]);
+        let values: Vec<f32> = (0..10).map(|i| inside(&straight, 2000, 1500, 400.0 + i as f32 * 130.0, 700.0)).collect();
+        let (lo, hi) = values.iter().fold((1.0f32, 0.0f32), |(l, h), v| (l.min(*v), h.max(*v)));
+        assert!(hi - lo < 0.02 && (hi - 0.5).abs() < 0.02, "{values:?}");
+        // a curve given with 9 points and with 400 points: along the line the stroke is 0.5 in both
+        let curve = |a: f32| [600.0 + 800.0 * a, 700.0 + 150.0 * (6.0 * a).sin()];
+        let few: Vec<[f32; 2]> = (0..=8).map(|i| curve(i as f32 / 8.0)).collect();
+        let many: Vec<[f32; 2]> = (0..=400).map(|i| curve(i as f32 / 400.0)).collect();
+        for pts in [few, many] {
+            let m = painted(&[(true, 60.0, 0.5, 0.5, pts)]);
+            for i in 1..8 { let [x, y] = curve(i as f32 / 8.0); let v = inside(&m, 2000, 1500, x, y); assert!((v - 0.5).abs() < 0.02, "at {x}: {v}"); }
+        }
+    }
+
+    #[test]
+    fn strokes_saved_before_the_opacity_and_hardness_were_kept_are_read_as_full_opacity() {
+        let old = r#"{"add":true,"r":100.0,"pts":[[1.0,2.0]],"at":0}"#;
+        let p: Paint = serde_json::from_str(old).expect("an old stroke");
+        assert_eq!((p.opacity, p.hardness), (1.0, DEFAULT_HARDNESS));
+        let kept = serde_json::to_string(&Paint { add: false, r: 5.0, pts: vec![[1.0, 2.0]], at: 3, opacity: 0.25, hardness: 0.75 }).unwrap();
+        assert_eq!(serde_json::from_str::<Paint>(&kept).unwrap(), Paint { add: false, r: 5.0, pts: vec![[1.0, 2.0]], at: 3, opacity: 0.25, hardness: 0.75 });
+    }
+
+    #[test]
+    fn the_stored_selection_is_made_again_when_the_opacity_or_the_hardness_of_a_stroke_changes() {
+        let region = |opacity: f32, hardness: f32| { let mut r = Region::default(); r.add_paint(true, 80.0, opacity, hardness, vec![[1000.0, 700.0]]); r };
+        let (a, b, c) = (mask_for(&region(1.0, 0.5), 2000, 1500, 7, &identity), mask_for(&region(0.3, 0.5), 2000, 1500, 7, &identity), mask_for(&region(1.0, 1.0), 2000, 1500, 7, &identity));
+        assert!(inside(&a, 2000, 1500, 1000.0, 700.0) > 0.95 && (inside(&b, 2000, 1500, 1000.0, 700.0) - 0.3).abs() < 0.02);
+        assert!(inside(&c, 2000, 1500, 1060.0, 700.0) > inside(&a, 2000, 1500, 1060.0, 700.0) + 0.1, "harder is more solid near the rim");
     }
 
     #[test]

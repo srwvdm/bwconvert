@@ -238,6 +238,24 @@ fn area_in_force(manual: Option<Crop>, now: u64, preview: Option<(Option<u64>, O
 #[derive(Clone, Copy)]
 enum Grip { Move, Edges { l: bool, r: bool, t: bool, b: bool } }
 
+/// The brush stroke on the screen while it is being made: how much of every cell of a grid over the picture the tip has covered so far.
+/// Made as the selection is made later (see `dodge::StrokeAccum`), only coarser, so that what is seen is what comes.
+struct LiveStroke {
+    acc: negconvert::StrokeAccum,
+    gw: usize,
+    gh: usize,
+    /// Screen pixels per cell, and the picture and the part of it that were on the screen when the stroke began.
+    cs: f32,
+    rect: egui::Rect,
+    uv: egui::Rect,
+    /// The number of points of the stroke that are in `cov`.
+    done: usize,
+    add: bool,
+    tex: Option<egui::TextureHandle>,
+    /// Set when the stroke has ended: the number of the newest picture asked for then and the moment, until a newer one is shown.
+    ended: Option<(u64, std::time::Instant)>,
+}
+
 struct App {
     folder: Option<PathBuf>,
     tab: Tab,
@@ -278,6 +296,11 @@ struct App {
     /// The tool of the selections: the brush (true) or lines that enclose an area, and the brush radius in scan pixels.
     dodge_paint: bool,
     dodge_radius: f32,
+    /// What a stroke of the brush gives where its tip is solid, and how much of the tip is solid, both in per cent.
+    dodge_opacity: f32,
+    dodge_hardness: f32,
+    /// The stroke being painted (and, for a moment after it, until the real selection has been made): shown at once, soft and see-through.
+    live: Option<LiveStroke>,
     /// The number of the newest preview that has been shown.
     shown_seq: u64,
     /// Since when a selection has been drawn but its mask has not shown up (the warning waits a moment before it appears).
@@ -645,7 +668,7 @@ impl App {
         std::thread::spawn(move || preview_thread(preview_rx, t, c, ahead));
         cc.egui_ctx.set_visuals(egui::Visuals::dark());
         let mut app = Self {
-            folder: None, zone_mode: match std::env::var("NEGCONVERT_SHOT_ZONES").as_deref() { Ok("kleur") => ZoneMode::Color, Ok("grijs") => ZoneMode::Gray, Ok("raster") => ZoneMode::Grid, _ => ZoneMode::Off }, zone_field: None, zone_id: 0, zone_tex: None, zone_hover: None, zone_focus: None, injected: Default::default(), canvas_geo: None, rc_targets: Vec::new(), rc_phase: 0, rc_idx: 0, rc_at: None, rc_pan: None, log_spots: None, clip_hi: std::env::var("NEGCONVERT_SHOT_CLIP").is_ok(), clip_lo: std::env::var("NEGCONVERT_SHOT_CLIP").is_ok(), clip_field: None, conv_clip_field: None, clip_conv: std::env::var("NEGCONVERT_SHOT_CLIP").as_deref() != Ok("beeld"), clip_tex: None, clip_black: std::env::var("NEGCONVERT_CLIP_BLACK").ok().and_then(|v| v.parse().ok()).unwrap_or(negconvert::zone0_max()), clip_white: 254, hist: None, zone_under: None, dodge_sel: 0, dodge_paint: false, dodge_radius: 150.0, shown_seq: 0, warn_since: None, drawing: Vec::new(), dodge_cut: false, drawing_cut: false, dodge_tex: HashMap::new(), show_selection: std::env::var("NEGCONVERT_HIDESEL").is_err(), tab: match std::env::var("NEGCONVERT_SHOT_TAB").as_deref() { Ok("film") => Tab::Film, Ok("kader") => Tab::Frame, Ok("conversie") => Tab::Conversion, Ok("export") => Tab::Export, Ok("instellingen") => Tab::Settings, Ok("burn") => Tab::BurnDodge, Ok("retouch") => Tab::Retouch, Ok("kopieer") => Tab::Copy, Ok("licht") => Tab::Light, _ => Tab::Film }, film: FilmInfo::default(), history: load_history(), files: vec![], selected: 0, settings: HashMap::new(), thumbs: HashMap::new(), thumb_edited: HashSet::new(), finished_psd: HashSet::new(),
+            folder: None, zone_mode: match std::env::var("NEGCONVERT_SHOT_ZONES").as_deref() { Ok("kleur") => ZoneMode::Color, Ok("grijs") => ZoneMode::Gray, Ok("raster") => ZoneMode::Grid, _ => ZoneMode::Off }, zone_field: None, zone_id: 0, zone_tex: None, zone_hover: None, zone_focus: None, injected: Default::default(), canvas_geo: None, rc_targets: Vec::new(), rc_phase: 0, rc_idx: 0, rc_at: None, rc_pan: None, log_spots: None, clip_hi: std::env::var("NEGCONVERT_SHOT_CLIP").is_ok(), clip_lo: std::env::var("NEGCONVERT_SHOT_CLIP").is_ok(), clip_field: None, conv_clip_field: None, clip_conv: std::env::var("NEGCONVERT_SHOT_CLIP").as_deref() != Ok("beeld"), clip_tex: None, clip_black: std::env::var("NEGCONVERT_CLIP_BLACK").ok().and_then(|v| v.parse().ok()).unwrap_or(negconvert::zone0_max()), clip_white: 254, hist: None, zone_under: None, dodge_sel: 0, dodge_paint: false, dodge_radius: 150.0, dodge_opacity: 100.0, dodge_hardness: 50.0, live: None, shown_seq: 0, warn_since: None, drawing: Vec::new(), dodge_cut: false, drawing_cut: false, dodge_tex: HashMap::new(), show_selection: std::env::var("NEGCONVERT_HIDESEL").is_err(), tab: match std::env::var("NEGCONVERT_SHOT_TAB").as_deref() { Ok("film") => Tab::Film, Ok("kader") => Tab::Frame, Ok("conversie") => Tab::Conversion, Ok("export") => Tab::Export, Ok("instellingen") => Tab::Settings, Ok("burn") => Tab::BurnDodge, Ok("retouch") => Tab::Retouch, Ok("kopieer") => Tab::Copy, Ok("licht") => Tab::Light, _ => Tab::Film }, film: FilmInfo::default(), history: load_history(), files: vec![], selected: 0, settings: HashMap::new(), thumbs: HashMap::new(), thumb_edited: HashSet::new(), finished_psd: HashSet::new(),
             view: View::Result, preview: None, preview_note: String::new(), preview_error: None, result_info: None, dust_mode: false, dust_radius: 40.0, suggest_sens: 70.0, slim_suggest: std::env::var("NEGCONVERT_SLIM").is_ok(), quiet_suggest: std::env::var("NEGCONVERT_QUIET").is_ok(), show_measure: false, lens_list: None, lens_filter: String::new(),
             suggestions: Vec::new(), spots_undo: None, spot_stroke: None, stroke_n: 0, last_added: 0, play_idx: 0, play_at: None, film_measure: None, follow: None, follow_run: 0, follow_stop: Arc::new(AtomicBool::new(false)), follow_source: Vec::new(), follow_rows: Vec::new(), follow_added: Vec::new(), follow_failed: 0, grade_progress: None, grade_run: 0, grade_stop: Arc::new(AtomicBool::new(false)), grade_rows: Vec::new(), grade_proposed: None, grade_undo: Vec::new(), wipe_ask: None, wipe_undo: None, film_run: 0, film_frames: Vec::new(), film_levels: None, pick_base: false, crop_undo: None, pick_from: None, pending_base: None, export_psd: false, export_tiff: false, export_dng: false, export_tiff_gray: false, export_packing: negconvert::TiffPacking::Zip, export_jpg: false, export_jpg_quality: negconvert::DEFAULT_JPG_QUALITY, export_dialog: None, export_skip: HashSet::new(), sections: { let mut s = load_sections(); s.entry("export_kies".to_string()).or_insert(false); s }, show_color: negconvert::load_show_color(), copy_on: standard_copy_groups(), copy_to: None, preview_of: None, placeholder: None, brush: negconvert::Mode::Remove, brush_feather: 50.0, brush_opacity: 100.0, show_spots: true, sel_spot: None, src_drag: false, handle_at: None, preview_luma: None, zoom: 1.0, pan: egui::vec2(0.5, 0.5), scan_view: None, grip: None,
             busy: false, seq: 0, overwrite: false, status: tr!("Kies een map met negatieven (DNG, ARW of RW2).", "Choose a folder with negatives (DNG, ARW or RW2).").into(),
@@ -898,7 +921,11 @@ impl App {
                         if ui.selectable_label(!self.dodge_paint, tr!("Lijn (omsluiten)", "Line (enclose)")).on_hover_text(tr!("Teken een lijn die een gebied omsluit.", "Draw a line that encloses an area.")).clicked() { self.dodge_paint = false; }
                         if ui.selectable_label(self.dodge_paint, tr!("Kwast (verven)", "Brush (paint)")).on_hover_text(tr!("Verf over het beeld om delen aan de selectie toe te voegen of eruit te halen. Werkt in elke selectie, ook in een automatisch gevonden lucht.", "Paint over the picture to add parts to the selection or take them out. Works in every selection, also in a sky found automatically.")).clicked() { self.dodge_paint = true; }
                     });
-                    if self.dodge_paint { slider_d(ui, tr!("Kwastgrootte (pixels van de scan)", "Brush size (pixels of the scan)"), &mut self.dodge_radius, 10.0..=1000.0, 150.0); }
+                    if self.dodge_paint {
+                        slider_d(ui, tr!("Kwastgrootte (pixels van de scan) — [ en ]", "Brush size (pixels of the scan) — [ and ]"), &mut self.dodge_radius, 10.0..=1000.0, 150.0);
+                        slider_d(ui, tr!("Hardheid (%) — hoeveel van de kwast vol is; daarbuiten loopt hij zacht uit", "Hardness (%) — how much of the brush is solid; outside it fades out"), &mut self.dodge_hardness, 0.0..=100.0, 50.0);
+                        slider_d(ui, tr!("Dekking (%) — wat één keer over een plek geeft; elke keer erbij bouwt op (toets 1-0)", "Opacity (%) — what one pass over a spot gives; every pass builds up (keys 1-0)"), &mut self.dodge_opacity, 1.0..=100.0, 100.0);
+                    }
                     ui.horizontal(|ui| {
                         ui.label(tr!("Naam", "Name"));
                         dirty |= ui.add(egui::TextEdit::singleline(&mut r.name).hint_text(trf!("Selectie {}", "Selection {}", sel + 1)).desired_width(220.0)).changed();
@@ -1083,6 +1110,7 @@ impl App {
         self.zone_field = None;
         self.zone_under = None;
         self.dodge_tex.clear();
+        self.live = None;
         // proposals, the chosen spot, what Ctrl + Z would take away and a line being drawn belong to that negative as well
         self.suggestions.clear();
         self.sel_spot = None;
@@ -1517,6 +1545,7 @@ impl App {
                             self.zone_field = Some(Arc::new(zones));
                             self.zone_id += 1;
                             self.dodge_tex.clear();
+                            if self.live.as_ref().and_then(|l| l.ended).is_some_and(|(s, _)| seq > s) { self.live = None; }
                             for o in overlays {
                                 let rgba: Vec<u8> = o.a.iter().flat_map(|a| [255, 255, 255, *a]).collect();
                                 self.dodge_tex.insert(o.region, ctx.load_texture(format!("sel-{}", o.region), egui::ColorImage::from_rgba_unmultiplied([o.w, o.h], &rgba), egui::TextureOptions::LINEAR));
@@ -1802,7 +1831,7 @@ impl App {
                     painter.add(egui::Shape::line(pts, egui::Stroke::new(width, cut_color)));
                 }
             }
-            if self.drawing.len() >= 2 {
+            if !self.dodge_paint && self.drawing.len() >= 2 {
                 let pts: Vec<egui::Pos2> = self.drawing.iter().map(to_screen_pt).collect();
                 painter.add(egui::Shape::line(pts, egui::Stroke::new(2.0, egui::Color32::from_rgb(255, 40, 40))));
             }
@@ -1818,25 +1847,66 @@ impl App {
             let shift = ui.input(|i| i.modifiers.shift);
             let pen_cut = self.dodge_cut != shift;
             let pen_color = if pen_cut { egui::Color32::from_rgb(40, 210, 255) } else { orange };
-            if self.dodge_paint && !ctrl {
-                // the brush: its tip follows the pointer, and the stroke so far is shown as wide as it will be
-                let rs = (self.dodge_radius * k).max(2.0);
-                if self.drawing.len() >= 2 {
-                    let pts: Vec<egui::Pos2> = self.drawing.iter().map(to_screen_pt).collect();
-                    let col = if self.drawing_cut { egui::Color32::from_rgba_unmultiplied(40, 210, 255, 90) } else { egui::Color32::from_rgba_unmultiplied(255, 150, 30, 90) };
-                    painter.add(egui::Shape::line(pts.clone(), egui::Stroke::new(rs * 2.0, col)));
-                    for p in [pts[0], pts[pts.len() - 1]] { painter.circle_filled(p, rs, col); }
+            // keys: [ and ] size the brush, X turns the pen round (add / take away), 1 to 0 give the opacity (10 % to 100 %)
+            if self.dodge_paint && !ui.ctx().egui_wants_keyboard_input() && !ctrl {
+                let (smaller, bigger, turn, digit) = ui.input(|i| (
+                    i.key_pressed(egui::Key::OpenBracket), i.key_pressed(egui::Key::CloseBracket), i.key_pressed(egui::Key::X),
+                    [egui::Key::Num1, egui::Key::Num2, egui::Key::Num3, egui::Key::Num4, egui::Key::Num5, egui::Key::Num6, egui::Key::Num7, egui::Key::Num8, egui::Key::Num9, egui::Key::Num0].iter().position(|k| i.key_pressed(*k)),
+                ));
+                if smaller { self.dodge_radius = (self.dodge_radius / 1.15).clamp(10.0, 1000.0); }
+                if bigger { self.dodge_radius = (self.dodge_radius * 1.15).clamp(10.0, 1000.0); }
+                if turn { self.dodge_cut = !self.dodge_cut; }
+                if let Some(d) = digit { self.dodge_opacity = (d as f32 + 1.0) * 10.0; }
+            }
+            let (opacity, hardness) = (self.dodge_opacity.clamp(1.0, 100.0) / 100.0, self.dodge_hardness.clamp(0.0, 100.0) / 100.0);
+            let rs = (self.dodge_radius * k).max(2.0);
+            if self.dodge_paint {
+                // the stroke on the screen as it is made: the same soft tip and the same opacity as the selection it becomes (a coarse grid over
+                // the picture), so that what is seen while painting is what comes, without lines or outlines
+                if let Some(l) = &self.live {
+                    if l.rect != rect || l.uv != uv || l.ended.is_some_and(|(_, t)| t.elapsed().as_secs_f32() > 8.0) || (l.ended.is_none() && self.drawing.is_empty()) { self.live = None; }
                 }
+                if !self.drawing.is_empty() {
+                    if self.live.as_ref().is_none_or(|l| l.ended.is_some()) {
+                        let cs = (rect.width().max(rect.height()) / 640.0).max(1.0);
+                        let (gw, gh) = ((rect.width() / cs).ceil() as usize + 1, (rect.height() / cs).ceil() as usize + 1);
+                        self.live = Some(LiveStroke { acc: negconvert::StrokeAccum::new((gw, gh), rs / cs, hardness, opacity), gw, gh, cs, rect, uv, done: 0, add: !self.drawing_cut, tex: None, ended: None });
+                    }
+                    if let Some(l) = self.live.as_mut().filter(|l| self.drawing.len() > l.done) {
+                        for p in &self.drawing[l.done..] { let q = to_screen_pt(p); l.acc.push(((q.x - rect.min.x) / l.cs, (q.y - rect.min.y) / l.cs)); }
+                        l.done = self.drawing.len();
+                        let rgba: Vec<u8> = l.acc.alphas().flat_map(|c| [255, 255, 255, (c * 255.0).round().clamp(0.0, 255.0) as u8]).collect();
+                        let img = egui::ColorImage::from_rgba_unmultiplied([l.gw, l.gh], &rgba);
+                        match &mut l.tex { Some(t) => t.set(img, egui::TextureOptions::LINEAR), None => l.tex = Some(ui.ctx().load_texture("live-stroke", img, egui::TextureOptions::LINEAR)) }
+                    }
+                }
+                if let Some(l) = &self.live {
+                    if let Some(t) = &l.tex {
+                        let tint = if l.add { egui::Color32::from_rgba_unmultiplied(255, 140, 20, 110) } else { egui::Color32::from_rgba_unmultiplied(40, 210, 255, 110) };
+                        let cells = egui::Rect::from_min_size(l.rect.min, egui::vec2(l.gw as f32 * l.cs, l.gh as f32 * l.cs));
+                        painter.image(t.id(), cells, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), tint);
+                    }
+                }
+            }
+            if self.dodge_paint && !ctrl {
+                // the tip follows the pointer: a circle as far as the brush reaches and, when it has a soft rim, one where the solid part ends
                 if let Some(pos) = resp.hover_pos().or_else(|| resp.interact_pointer_pos()).filter(|p| rect.contains(*p)) {
                     painter.circle_stroke(pos, rs, egui::Stroke::new(1.5, pen_color));
                     painter.circle_stroke(pos, rs + 1.0, egui::Stroke::new(1.0, egui::Color32::from_black_alpha(160)));
+                    if hardness < 0.97 && rs * hardness > 3.0 { painter.circle_stroke(pos, rs * hardness, egui::Stroke::new(1.0, pen_color.gamma_multiply(0.55))); }
                 }
             }
             // drawing: every move of the pointer is taken, not only where the mouse is once per frame
             if resp.drag_started_by(egui::PointerButton::Primary) && !ctrl {
                 self.drawing.clear();
+                self.live = None;
                 // Shift turns the pen round for one line: adding becomes taking away and the other way round
                 self.drawing_cut = self.dodge_cut != ui.input(|i| i.modifiers.shift);
+                // the brush paints from where the button went down (the drag only starts a few pixels later), and what it paints is seen
+                if self.dodge_paint {
+                    self.show_selection = true;
+                    if let Some(o) = ui.input(|i| i.pointer.press_origin()).filter(|p| rect.contains(*p)) { self.drawing.push(to_scan_pt(o)); }
+                }
             }
             if resp.dragged_by(egui::PointerButton::Primary) && !ctrl {
                 let mut moves: Vec<egui::Pos2> = ui.input(|i| i.events.iter().filter_map(|e| if let egui::Event::PointerMoved(p) = e { Some(*p) } else { None }).collect());
@@ -1852,8 +1922,13 @@ impl App {
                 let stroke = std::mem::take(&mut self.drawing);
                 let (sel, cut, paint, radius) = (self.dodge_sel, self.drawing_cut, self.dodge_paint, self.dodge_radius);
                 if paint {
-                    // a brush stroke keeps a point for every third of the tip's width: enough to follow the stroke, little to store
-                    let gap = radius / 3.0;
+                    // until the picture with the new selection is there, the stroke stays on the screen as it was painted
+                    let seq = self.seq;
+                    if let Some(l) = &mut self.live { l.ended = Some((seq, std::time::Instant::now())); }
+                } else { self.live = None; }
+                if paint {
+                    // a brush stroke keeps a point for every sixth of the tip's radius: enough to follow the stroke closely, little to store
+                    let gap = (radius / 6.0).max(1.0);
                     let mut kept: Vec<[f32; 2]> = Vec::new();
                     for p in &stroke { if kept.last().is_none_or(|l| (l[0] - p[0]).hypot(l[1] - p[1]) >= gap) { kept.push(*p); } }
                     if let (Some(last), Some(k)) = (stroke.last(), kept.last()) { if k != last { kept.push(*last); } }
@@ -1861,7 +1936,7 @@ impl App {
                     if let Some(st) = self.settings_of() {
                         if st.dodge.is_empty() { st.dodge.push(Region::default()); }
                         used = sel.min(st.dodge.len() - 1);
-                        st.dodge[used].add_paint(!cut, radius, kept);
+                        st.dodge[used].add_paint(!cut, radius, opacity, hardness, kept);
                     }
                     self.dodge_sel = used;
                     *changed = true;
@@ -1884,7 +1959,7 @@ impl App {
                     if let Some(st) = self.settings_of() {
                         if st.dodge.is_empty() { st.dodge.push(Region::default()); }
                         used = sel.min(st.dodge.len() - 1);
-                        st.dodge[used].add_paint(!pen_cut, radius, vec![at]);
+                        st.dodge[used].add_paint(!pen_cut, radius, opacity, hardness, vec![at]);
                     }
                     self.dodge_sel = used;
                     *changed = true;
@@ -2712,7 +2787,9 @@ impl eframe::App for App {
             ctx.request_repaint_after(std::time::Duration::from_millis(80));
         }
         // test aid: NEGCONVERT_BRUSHDRAG=add|remove (with the burn tab) paints one stroke with the brush on the selection, with the mouse
-        // (press, move, let go), across the middle of the picture; NEGCONVERT_BRUSHSIZE sets the tip (scan pixels)
+        // (press, move, let go), across the middle of the picture; NEGCONVERT_BRUSHSIZE sets the tip (scan pixels), NEGCONVERT_BRUSHOPACITY
+        // and NEGCONVERT_BRUSHHARDNESS (per cent) the opacity and hardness, NEGCONVERT_BRUSHPASSES how many strokes go over the same line,
+        // NEGCONVERT_BRUSHSCRUB=n goes back and forth n times in each stroke without letting go, NEGCONVERT_BRUSHHOLD keeps the last stroke going (the button is not let go), to see the stroke as it is made
         if let Ok(mode) = std::env::var("NEGCONVERT_BRUSHDRAG") {
             if self.tab == Tab::BurnDodge && self.preview.is_some() && !self.busy && self.frames > 30 && self.injected.is_empty() {
                 match self.rc_phase {
@@ -2720,12 +2797,23 @@ impl eframe::App for App {
                         self.dodge_paint = true;
                         self.dodge_cut = mode == "remove";
                         self.dodge_radius = std::env::var("NEGCONVERT_BRUSHSIZE").ok().and_then(|v| v.parse().ok()).unwrap_or(150.0);
+                        self.dodge_opacity = std::env::var("NEGCONVERT_BRUSHOPACITY").ok().and_then(|v| v.parse().ok()).unwrap_or(100.0);
+                        self.dodge_hardness = std::env::var("NEGCONVERT_BRUSHHARDNESS").ok().and_then(|v| v.parse().ok()).unwrap_or(50.0);
+                        let passes: usize = std::env::var("NEGCONVERT_BRUSHPASSES").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
                         let (a, b) = (egui::pos2(rect.center().x - rect.width() * 0.3, rect.min.y + rect.height() * 0.25), egui::pos2(rect.center().x + rect.width() * 0.3, rect.min.y + rect.height() * 0.2));
-                        self.injected.push_back(vec![egui::Event::PointerMoved(a)]);
-                        self.injected.push_back(vec![egui::Event::PointerMoved(a)]);
-                        self.injected.push_back(vec![egui::Event::PointerButton { pos: a, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE }]);
-                        for k in 1..=40 { let t = k as f32 / 40.0; self.injected.push_back(vec![egui::Event::PointerMoved(a + (b - a) * t)]); }
-                        self.injected.push_back(vec![egui::Event::PointerButton { pos: b, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE }]);
+                        for _ in 0..passes {
+                            self.injected.push_back(vec![egui::Event::PointerMoved(a)]);
+                            self.injected.push_back(vec![egui::Event::PointerMoved(a)]);
+                            self.injected.push_back(vec![egui::Event::PointerButton { pos: a, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE }]);
+                            let legs: usize = std::env::var("NEGCONVERT_BRUSHSCRUB").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
+                            let mut end = a;
+                            for leg in 0..legs {
+                                let (from, to) = if leg % 2 == 0 { (a, b) } else { (b, a) };
+                                for k in 1..=40 { let t = k as f32 / 40.0; self.injected.push_back(vec![egui::Event::PointerMoved(from + (to - from) * t)]); }
+                                end = to;
+                            }
+                            if std::env::var("NEGCONVERT_BRUSHHOLD").is_err() { self.injected.push_back(vec![egui::Event::PointerButton { pos: end, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE }]); }
+                        }
                         self.rc_phase = 1;
                         self.rc_at = Some(std::time::Instant::now());
                         eprintln!("[echt] kwast {mode} van {a:?} naar {b:?}");

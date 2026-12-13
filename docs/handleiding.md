@@ -459,18 +459,32 @@ deed, met een vraag vooraf en ongedaan maken, en kopiëren gaat via het tabblad.
 - Scrollen = zoomen; rechtermuisknop of Ctrl+slepen = verschuiven. De lijn die je op dat moment tekent is rood.
 
 - De knop **Selectie tonen (M)** bovenaan het tabblad (en de toets **M**) zet de oranje vlek en de lijnen van alle selecties op het
-  beeld uit of aan, om te zien wat je wijzigingen met het beeld doen. Het ronde kwastje en de lijn die je op dat moment trekt blijven
+  beeld uit of aan, om te zien wat je wijzigingen met het beeld doen. Het ronde kwastje en de streek of lijn die je op dat moment maakt blijven
   zichtbaar.
 
 ### De kwast
 
-- Naast **Lijn (omsluiten)** heeft elke selectie het gereedschap **Kwast (verven)**: je verft over het beeld, en wat je verft wordt
-  aan de selectie toegevoegd (oranje pen) of eruit gehaald (cyaan pen; Shift = tijdelijk de andere pen). Een klik is een stip.
-  **Kwastgrootte** loopt van 10 tot 1000 pixels van de scan (de straal van de kwast); de ronde cursor op het beeld laat zien hoe
-  groot hij is, en een streek die je trekt is te zien zo breed als hij wordt.
+- Naast **Lijn (omsluiten)** heeft elke selectie het gereedschap **Kwast (verven)**: je verft over het beeld zoals je in het
+  masker van Photoshop of GIMP verft, en wat je verft wordt aan de selectie toegevoegd (oranje pen) of eruit gehaald (cyaan pen;
+  Shift of de toets **X** = tijdelijk de andere pen). Een klik is een stip. Tijdens het verven zie je de streek meteen zoals hij
+  wordt: een zachte vlek in de kleur van de pen, zonder lijnen of randen. Het beeld met de nieuwe selectie volgt even later.
+- **Kwastgrootte** loopt van 10 tot 1000 pixels van de scan (de straal van de kwast; toets **[** en **]**). De ronde cursor op het
+  beeld laat zien hoe ver de kwast reikt en, als hij zacht is, met een tweede cirkel waar het volle deel ophoudt.
+- **Hardheid** (0 tot 100 %) is het deel van de straal dat vol is; daarbuiten loopt de kwast zacht uit tot de rand. Bij 100 % is de
+  rand scherp (op ongeveer een pixel na), bij 0 % loopt hij van het midden naar de rand geleidelijk uit.
+- **Dekking** (1 tot 100 %; toets **1** t/m **0** voor 10 tot 100 %) is wat één keer over een plek gaan geeft waar de kwast vol is.
+  Elke keer dat de kwast er weer overheen komt bouwt voort op wat er al is, zoals in Photoshop en GIMP: met 10 % geeft de eerste keer
+  10 %, de tweede keer 19 % en tien keer 65 % (`1 − 0,9^10`); het wordt nooit meer dan 100 %. Je hoeft de muisknop daarvoor niet los
+  te laten: ga je in één streek heen en weer over dezelfde plek, dan telt elke keer dat de kwast de plek verlaat en terugkomt
+  als een nieuwe keer. Eén keer langs, hoe langzaam ook, geeft niet meer dan de dekking, en een klein kringeltje binnen de breedte
+  van de kwast telt als één keer (de kwast is dan de hele tijd op de plek gebleven). Met de pen Verwijderen werkt het omgekeerd:
+  50 % laat van wat er staat de helft over. Dekking en hardheid worden per streek bewaard, dus je kunt in één selectie met
+  verschillende kwasten werken, en latere streken veranderen de eerdere niet.
+- De selectie met de kwast is een masker met waarden van 0 tot 100 %: dat is wat ervan in het beeld komt en wat als laagmasker in
+  de PSD terechtkomt. De schuif **Zachte rand** werkt alleen op de lijnen; bij de kwast bepaalt de hardheid de rand.
 - De kwast werkt in elke selectie: een zelf getekende, een automatisch gevonden lucht (om een tak, een gebouw of een wolk bij te
   werken), of een lege selectie waarin je alles met de kwast verft. De kwast gaat boven de lijnen (eerst de lijnen, dan de
-  streken in de volgorde waarin je ze maakte); Gladstrijken en Gaten dichten werken op de lijnen, de zachte rand op het geheel.
+  streken in de volgorde waarin je ze maakte); Gladstrijken, Gaten dichten en Zachte rand werken op de lijnen.
 - **Laatste streek ongedaan** neemt de laatste lijn of streek terug, in de volgorde waarin ze zijn gemaakt; **Selectie leegmaken**
   haalt alle lijnen en streken weg. Streken staan met de lijnen in `negconvert-instellingen.json` (`paint`).
 - Zolang een schuif ingedrukt is, toont het venster elk tussenresultaat dat nieuwer is dan wat er staat (een voorbeeld kost een

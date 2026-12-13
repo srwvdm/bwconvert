@@ -487,15 +487,15 @@ PAGES["burn-dodge"] = {
 ## Een selectie maken
 
 - **Nieuwe selectie** begint een selectie. Elke selectie heeft het gereedschap **Lijn (omsluiten)**: teken met de muis om het gebied heen; waar lijnen elkaar kruisen, of dicht bij elkaar of bij hun eigen begin komen, is het omsloten gebied de selectie.
-- Of kies **Kwast (verven)**: je verft over het beeld en wat je verft komt in de selectie. **Kwastgrootte** loopt van 10 tot 1000 pixels van de scan.
-- De pen **Toevoegen** (oranje) maakt de selectie, de pen **Verwijderen** (cyaan) haalt een gebied er weer uit. Shift = tijdelijk de andere pen.
+- Of kies **Kwast (verven)**: je verft over het beeld, zoals je in het masker van Photoshop of GIMP verft. Wat je verft komt in de selectie, zacht uitlopend aan de rand en zonder lijnen: je ziet het meteen op het beeld zoals het wordt. **Kwastgrootte** loopt van 10 tot 1000 pixels van de scan (toets **[** en **]**), **Hardheid** bepaalt hoeveel van de kwast vol is en hoe zacht hij daarbuiten uitloopt, en **Dekking** is wat één keer over een plek gaan geeft. Elke keer dat je er weer over gaat bouwt voort op wat er al is: met 10 % dekking geeft de eerste keer 10 %, de tweede keer 19 %, en tien keer samen 65 %. Je hoeft de muisknop daarvoor niet los te laten: ga je in één streek heen en weer over dezelfde plek, dan telt elke keer mee. Een keer er langs, hoe langzaam ook, geeft niet meer dan de dekking, en een klein kringeltje binnen de kwast telt als één keer. De toetsen **1** t/m **0** zetten de dekking op 10 % t/m 100 %.
+- De pen **Toevoegen** (oranje) maakt de selectie, de pen **Verwijderen** (cyaan) haalt een gebied er weer uit; met de kwast haalt hij ook met de ingestelde dekking weg, dus 50 % maakt wat er staat half zo sterk. Shift of de toets **X** = tijdelijk de andere pen.
 - **Laatste streek ongedaan** neemt het laatste terug; **Selectie leegmaken** haalt alles weg; **Selectie verwijderen** gooit de hele selectie weg.
 - Scrollen zoomt; de rechtermuisknop of Ctrl + slepen verschuift het beeld. **Selectie tonen (M)** (ook de toets **M**) zet de oranje vlek en lijnen op het beeld uit of aan, om te zien wat je wijzigingen doen.
 - **Lucht automatisch selecteren** zoekt het gladde gebied dat aan de bovenkant van het beeld hangt en maakt er een selectie van, die je daarna met de pennen kunt bijwerken. Het zoekt niets als er geen groot gebied aan de bovenkant hangt, of als het gladde gebied ook de onderkant vult (mist, een witte muur).
 
 ## De selectie bijwerken
 
-- **Gladstrijken** rondt de omtrek af, **Zachte rand (veer)** maakt de overgang zacht en **Gaten dichten** bepaalt hoe ver lijnen uit elkaar mogen eindigen en toch sluiten.
+- **Gladstrijken** rondt de omtrek af, **Zachte rand (veer)** maakt de overgang zacht en **Gaten dichten** bepaalt hoe ver lijnen uit elkaar mogen eindigen en toch sluiten. Deze drie werken op de lijnen; de rand van een streek met de kwast volgt uit de hardheid van die kwast.
 - **Omkeren** neemt alles behalve de selectie.
 
 ## Wat er met de selectie gebeurt
@@ -515,15 +515,15 @@ De selecties staan per negatief in `negconvert-instellingen.json`; er wordt niet
 ## Making a selection
 
 - **New selection** starts a selection. Every selection has the tool **Line (enclose)**: draw around the area with the mouse; where lines cross, or come close to each other or to their own start, the enclosed area is the selection.
-- Or choose **Brush (paint)**: you paint over the picture and what you paint goes into the selection. **Brush size** runs from 10 to 1000 pixels of the scan.
-- The pen **Add** (orange) makes the selection, the pen **Remove** (cyan) takes an area out again. Shift = the other pen for a moment.
+- Or choose **Brush (paint)**: you paint over the picture as you paint in the mask of Photoshop or GIMP. What you paint goes into the selection, fading out softly at the edge and without lines: you see it on the picture at once, as it will be. **Brush size** runs from 10 to 1000 pixels of the scan (keys **[** and **]**), **Hardness** sets how much of the brush is solid and how softly it fades out beyond that, and **Opacity** is what one pass over a spot gives. Every time you go over it again it builds on what is there: at 10 % opacity the first pass gives 10 %, the second 19 %, and ten passes together 65 %. You do not have to let go of the mouse button for that: going back and forth over the same spot in one stroke counts every time. One pass along it, however slowly, never gives more than the opacity, and a small wiggle within the brush counts as one pass. The keys **1** to **0** set the opacity to 10 % to 100 %.
+- The pen **Add** (orange) makes the selection, the pen **Remove** (cyan) takes an area out again; with the brush it takes away at the opacity that is set, so 50 % makes what is there half as strong. Shift or the key **X** = the other pen for a moment.
 - **Undo last stroke** takes the last one back; **Clear selection** removes everything; **Delete selection** throws the whole selection away.
 - Scrolling zooms; the right mouse button or Ctrl + drag moves the picture. **Show selection (M)** (also the key **M**) switches the orange patch and lines on the picture off or on, to see what your changes do.
 - **Select the sky automatically** looks for the smooth area that hangs from the top of the picture and makes a selection of it, which you can then adjust with the pens. It finds nothing if no large area hangs from the top, or if the smooth area also fills the bottom (fog, a white wall).
 
 ## Adjusting the selection
 
-- **Smooth** rounds the outline, **Soft edge (feather)** makes the transition soft and **Close gaps** sets how far lines may end apart and still close.
+- **Smooth** rounds the outline, **Soft edge (feather)** makes the transition soft and **Close gaps** sets how far lines may end apart and still close. These three work on the lines; the edge of a brush stroke follows from the hardness of that brush.
 - **Invert** takes everything except the selection.
 
 ## What happens to the selection
