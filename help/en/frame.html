@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>negconvert help: Frame</title>
+<title>BWConvert help: Frame</title>
 <link rel="stylesheet" href="../stijl.css">
 </head>
 <body>
-<header class="top"><div class="in"><a class="site" href="index.html">negconvert help</a><nav><a href="index.html">Start</a><a href="../nl/frame.html">Nederlands</a></nav></div></header>
+<header class="top"><div class="in"><a class="site" href="index.html">BWConvert help</a><nav><a href="index.html">Start</a><a href="../nl/frame.html">Nederlands</a></nav></div></header>
 <main>
 <h1>Frame</h1>
 <p class="lead">Here you decide which part of the scan is the picture and how it sits, and you remove the errors of the scanning lens. The frame belongs to one negative.</p>
@@ -32,10 +32,25 @@
 <li><strong>Remove color fringing</strong>: the color fringes are estimated from the scan and corrected.</li>
 <li>The choice holds for all negatives of the folder.</li>
 </ul>
+<h2>Light field (flat field)</h2>
+<p>The light of a light box is never perfectly even, and a lens lets a little less light through at the edge of the frame than in the middle. That gives a slow change of brightness over the whole picture, which in black and white becomes a tone gradient that is not in the negative (you see it in an even sky). With a <strong>photo of the light alone</strong> (the film holder without film, made with the same camera, lens, aperture and light as the negatives) BWConvert takes it out.</p>
+<ul>
+<li><strong>Light field</strong>: choose a kept light field for the whole film, or <em>none</em>. With a light field BWConvert leaves out the lens profile's vignetting correction, because the light field holds it already. The distortion and the color fringing of the lens correction keep working.</li>
+<li><strong>New light field from a photo…</strong>: choose a photo (DNG, ARW or RW2) of the light. BWConvert measures it, keeps it under the name you typed (empty = the name of the photo) and chooses it for the whole film. Every new photo can become a new light field: another light (cold light, light for black and white), another lens, another aperture or another day. A light field of the same name is replaced.</li>
+<li><strong>Measurement of the light</strong>: how much the light falls off in the corners and at the edges (in stops), how the color of the light changes over the picture, how much room there is before overexposure, and what the edges of the window (the straight opening of the holder) say about the distortion of the lens and the position of the camera. The map shows the falloff: blue is darker than the middle, red lighter.</li>
+<li><strong>Advice on the position</strong>: under the measurement it says what the position of the window tells, and what it does not. The window is the holder's opening, not the film, and that opening need not be a true rectangle. The picture turns the other way than the camera: if the window is turned clockwise, turn the camera clockwise (seen from behind) to put it square to the holder. You need not: the film never lies exactly straight in the holder and BWConvert straightens the frame of every picture anyway. If the edges run more than 0.2° out of parallel (a trapezium), it is the camera not square to the holder or the holder's opening itself; look on a scan whether the edge of the film frame converges the same way.</li>
+<li><strong>Where the light field is kept</strong>: a light field belongs to a film and is kept in the folder <code>lichtveld</code> next to the negatives, so it goes along when you copy or back up the folder, whoever is logged in. A copy also lies in the user's library (<code>~/.config/negconvert/lichtveld</code>). Under the choice it says whether the field lies with the film; one that lies only in the library goes there as soon as the settings are saved. On the command line: <code>lichtveld maak PHOTO --film FOLDER</code>.</li>
+<li><strong>Does the light field fit the scan?</strong> The holder is put back a little differently for every film, so make a recording of the light (the holder without film) and a light field for each film, named after the film. BWConvert compares the holder's opening on the scan with the one in the light field (the middle, the turn and the size) and warns under the picture, in the log and under the light field choice when the field lies beside the scan: the middle moved more than 1.5 % of the long side, turned more than 0.3° (the turn comes from the top and bottom edges of the window), or another size.</li>
+<li><strong>Straighten the trapezium with the light field</strong> (under the light field choice, off by default; <code>--trapezium</code>): puts the scan right in perspective so the edges of the window are parallel again, in the same step as the lens correction and so at no extra time. Only turn it on if the edge of the film frame converges as the window does. Under the light field choice a line measures that for the negative that is open and says whether straightening helps or makes it worse (on the command line: <code>bwconvert lichtveld controleer NAME FILE|FOLDER</code>). On the author's own set-up the trapezium was the holder, and straightening made the edge of the film frame worse.</li>
+<li><strong>A rigid set-up</strong> (a slide duplicator, the Valoi easy120): the measurements then do not change from photo to photo. Make a light field per holder and per light mode of the light box (for black and white: White); the light box cannot be dimmed, so you set the exposure with the time.</li>
+<li>Only the lit part of the photo counts (the opening of the holder; the holder itself is dark). Dust on the sensor and the grain of the light box are smoothed away and not corrected.</li>
+<li>A light field fits scans from the same camera with the same shape of picture. Another camera or a portrait shot is refused, with the reason at the bottom of the picture; another lens or aperture gives a warning.</li>
+<li>On the command line: <code>bwconvert lichtveld maak PHOTO</code>, <code>meet</code>, <code>lijst</code>, <code>toon</code> and <code>wis</code>, and <code>--lichtveld "NAME"</code> when converting.</li>
+</ul>
 <h2>Clearing</h2>
 <p>At the bottom are <strong>Clear the settings of this picture</strong> and <strong>Clear the settings of the whole film</strong>. You are asked first, and afterwards you can undo the clearing. Everything goes back to its beginning values: all sliders in the middle, at 0. For a whole film the film base goes too; what the film is (camera, film...) stays. Before a whole film is cleared, a copy of the two files is made in the folder.</p>
 <div class="pager"><a href="film.html">&larr; Film</a><a href="conversion.html">Conversion &rarr;</a></div>
 </main>
-<footer class="bot"><div class="in">negconvert: this help belongs to the version of the program you opened it from.</div></footer>
+<footer class="bot"><div class="in">BWConvert: this help belongs to the version of the program you opened it from.</div></footer>
 </body>
 </html>

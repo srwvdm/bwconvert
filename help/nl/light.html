@@ -3,18 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>negconvert hulp: Licht</title>
+<title>BWConvert hulp: Adjust</title>
 <link rel="stylesheet" href="../stijl.css">
 </head>
 <body>
-<header class="top"><div class="in"><a class="site" href="index.html">negconvert hulp</a><nav><a href="index.html">Start</a><a href="../en/light.html">English</a></nav></div></header>
+<header class="top"><div class="in"><a class="site" href="index.html">BWConvert hulp</a><nav><a href="index.html">Start</a><a href="../en/light.html">English</a></nav></div></header>
 <main>
-<h1>Licht</h1>
+<h1>Adjust</h1>
 <p class="lead">Hier maak je het beeld af: de toon, de zones, en de laatste lokale correcties. De curve laat zien wat je instellingen met de toon doen.</p>
+<h2>Digitale foto</h2>
+<p>Dit blok staat er alleen in een map die op <a href="film.html">Film</a> op <strong>Digitaal</strong> staat.</p>
+<ul>
+<li><strong>Ontwikkeling</strong> (−100 tot +100): hoe hard het 'negatief' van de foto is, naar rechts meer contrast en naar links vlakker. Op 0 is het iets zachter dan een gewone film, want een digitale opname heeft meer bereik dan een negatief. Wat de camera als middengrijs mat, komt net onder zone V, bij elke gradatie, en de schaduwen zijn al wat dieper gezet; alle schuiven werken vanaf daar.</li>
+<li><strong>Grijs maken uit</strong>: <em>Zoals het oog</em> (standaard), <em>Zoals panchromatische film</em> (rood, groen en blauw even zwaar; ook met een echt geel of oranje filter voor de lens), of <strong>alleen de rode, groene of blauwe pixels</strong> van de Bayer-sensor. Die laatste drie zijn voor een echt, sterk filter voor de lens: daarachter komt bijna al het licht op één soort pixel. Witbalans en de filterschuiven doen dan niets.</li>
+<li><strong>Witbalans</strong>: zoals de camera stond, Daglicht, Bewolkt, Schaduw, Gloeilamp, Tl-licht, of zelf met kleurtemperatuur en tint. <strong>Meet op iets grijs in de foto</strong> en klik op een stoep, beton of een grijze muur: het programma rekent temperatuur en tint uit. Ook in zwart-wit maakt de witbalans uit: ze verandert hoe licht elke kleur als grijs wordt.</li>
+<li><strong>Kleurfilter</strong>: drie schuiven, <em>cyaan / rood</em>, <em>groen / magenta</em> en <em>geel / blauw</em>, met knoppen voor geel, oranje, rood, groen en blauw. Wat naar de kleur van het filter neigt wordt lichter, het tegenovergestelde donkerder: een rood filter maakt een blauwe lucht donker, een groen filter maakt blad licht. Grijs blijft grijs, dus de belichting loopt niet weg.</li>
+</ul>
 <h2>Toon en licht</h2>
 <ul>
-<li><strong>Tooncurve (Tone Profile)</strong>: <strong>Multigrade</strong> is de standaard, een model van gradatiepapier voor zwart-wit (bij kleur geldt de tooncurve van de preset). Daarnaast staan Linear, Linear + Gamma en de profielen van LightCraft (Lab, Cinematic...).</li>
+<li><strong>Tooncurve (Tone Profile)</strong>: <strong>Multigrade</strong> is de standaard, een model van gradatiepapier voor zwart-wit. Daarnaast staan Linear, Linear + Gamma en de profielen van LightCraft (Lab, Cinematic...).</li>
 <li><strong>Gradatie (00 = zacht, 5 = hard)</strong> bij Multigrade: de gradatie van het papier. Onder de schuif staat het dichtheidsbereik van dit negatief en welke gradatie Ilford daarbij adviseert; de middentoon blijft staan als je van gradatie wisselt. Bij een leeg negatief staat er dat het wordt afgedrukt als een gewoon negatief van de film: zwart, zoals de filmrand. Bij Linear + Gamma staan <strong>Papiergamma</strong> en een <strong>Gradatie</strong> die het beeld harder of zachter maakt rond zijn eigen midden.</li>
+<li><strong>Zachte aanloop in de lichten</strong> bij Multigrade (0 = zoals voorheen): echt papier loopt langzamer op uit papierwit dan het diept in het zwart. Meer geeft zachtere lichten. Zonder <em>zwart en wit vast</em> worden ook de schaduwen dieper en blijft de middentoon ongeveer staan; met <em>zwart en wit vast</em> blijven de schaduwen ongeveer en wordt de middentoon iets lichter. Op de opdrachtregel: <code>--papierzacht X</code> (0 tot 1).</li>
 <li>De <strong>curve</strong> toont de invoer onderaan en de uitvoer opzij, met het histogram erachter. Alles wat als curve werkt zit erin: Belichting, Helderheid, Contrast, Schaduwen, Witclip, Zwartclip, de zones en meer. Linksboven staat het aandeel zwart, rechtsboven het aandeel wit.</li>
 <li><strong>Belichting (Exposure)</strong> loopt van −1,5 tot +1,5 stops en maakt alles lichter of donkerder.</li>
 <li><strong>Helderheid (Brightness)</strong> verplaatst de middentonen langs een curve die zwart en wit laat staan. Bij Multigrade loopt ze van −100 tot +100, bij de andere profielen van −50 tot +50.</li>
@@ -33,12 +42,10 @@
 <li><strong>Verscherpen (%)</strong> met een <strong>straal</strong> in pixels van het volle formaat, <strong>Detail</strong> (laag = geen halo's langs harde randen) en <strong>Masker</strong> (spaart vlakke delen en korrel).</li>
 <li>Verscherpen beoordeel je op 100 %: in een verkleind voorbeeld doet een straal onder de 0,4 pixel niets.</li>
 </ul>
-<h2>Kleur</h2>
-<p>Alleen bij een negatief dat op kleur staat: <strong>Witbalans</strong>, <strong>Auto-neutraal</strong>, <strong>Temp</strong>, <strong>Tint</strong>, <strong>Voor-verzadiging</strong>, <strong>Verzadiging</strong>, <strong>Kleurmodel</strong> en de <strong>Kleurbalans</strong> van mids, highs en shadows. Bij zwart-wit doen de kleurinstellingen niets.</p>
 <h2>Onder het beeld</h2>
 <p>De balk met <strong>Zones</strong> en <strong>Clipping</strong> (zie <a href="general.html">Aan de slag</a>) helpt bij het beoordelen: rood is wit zonder tekening, blauw is zwart zonder tekening. Staat er "waarschijnlijk flets", dan heeft het beeld geen zuiver wit of zwart.</p>
 <div class="pager"><a href="conversion.html">&larr; Conversie</a><a href="retouch.html">Retouch &rarr;</a></div>
 </main>
-<footer class="bot"><div class="in">negconvert, de hulp hoort bij de versie van het programma waarmee je hem opende.</div></footer>
+<footer class="bot"><div class="in">BWConvert, de hulp hoort bij de versie van het programma waarmee je hem opende.</div></footer>
 </body>
 </html>

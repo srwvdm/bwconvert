@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>negconvert help: Getting started</title>
+<title>BWConvert help: Getting started</title>
 <link rel="stylesheet" href="../stijl.css">
 </head>
 <body>
-<header class="top"><div class="in"><a class="site" href="index.html">negconvert help</a><nav><a href="index.html">Start</a><a href="../nl/general.html">Nederlands</a></nav></div></header>
+<header class="top"><div class="in"><a class="site" href="index.html">BWConvert help</a><nav><a href="index.html">Start</a><a href="../nl/general.html">Nederlands</a></nav></div></header>
 <main>
 <h1>Getting started</h1>
-<p class="lead">negconvert turns scanned negatives (DNG, ARW or RW2) into positives, straightens them, cuts out the frame and writes a PSD, TIFF, DNG or JPG. For black and white it works with a model of graded paper (Multigrade).</p>
+<p class="lead">BWConvert turns scanned negatives (DNG, ARW or RW2) into positives, straightens them, cuts out the frame and writes a PSD, TIFF, DNG or JPG. For black and white it works with a model of graded paper (Multigrade).</p>
 <h2>Opening a folder</h2>
 <p>Choose <strong>Open folder…</strong> at the top left. The negatives of the folder are at the bottom of the window as a film strip; pick one with the mouse, or with the left and right arrow keys. Under each picture is its name, and sometimes a label: <strong>frame</strong> (a frame you made by hand), <strong>dust 3</strong> (three spots made by hand) and <strong>done</strong> (a PSD, TIFF, DNG or JPG of it exists).</p>
 <p>The middle of the window shows the converted picture of the chosen negative, with a line below it about what the program found (frame, holder opening, tilt, lens). On the right are the settings of the tab you are on.</p>
@@ -18,9 +18,9 @@
 <p>The tabs at the top are in the order in which you finish a negative:</p>
 <ul>
 <li><a href="film.html">Film</a>: what the film is (camera, film, development).</li>
-<li><a href="frame.html">Frame</a>: the crop, mirroring and rotating, the scanning lens.</li>
+<li><a href="frame.html">Frame</a>: the crop, mirroring and rotating, the scanning lens, the light field.</li>
 <li><a href="conversion.html">Conversion</a>: border buffer, film base and setting the whole film.</li>
-<li><a href="light.html">Light</a>: tone, zones, haze, texture, clarity and detail.</li>
+<li><a href="light.html">Adjust</a>: tone, zones, haze, texture, clarity and detail.</li>
 <li><a href="retouch.html">Retouch</a>: dust, hairs and scratches.</li>
 <li><a href="burn-dodge.html">Burn &amp; Dodge</a>: making parts of the picture lighter or darker.</li>
 <li><a href="copy.html">Copy</a>: settings to the rest of the film.</li>
@@ -43,9 +43,9 @@
 <li><strong>Clipping</strong>: <em>Highlights (white)</em> draws pure white in red on the picture, <em>Shadows (black)</em> pure black in blue. The buttons show the share of the picture; the key <strong>J</strong> switches both on or off. Choose <em>Conversion</em> or <em>Picture</em> to see where the conversion itself clips, or the end result.</li>
 </ul>
 <h2>Command line</h2>
-<p>Besides the window there is the command <code>negconvert</code>: <code>negconvert file.dng</code> writes a PSD next to the file, <code>negconvert folder/</code> does a whole folder, and with <code>--instellingen</code> it uses what was saved in the window. <code>negconvert --help</code> shows all options (the command line stays Dutch).</p>
+<p>Besides the window there is the command <code>bwconvert</code>: <code>bwconvert file.dng</code> writes a PSD next to the file, <code>bwconvert folder/</code> does a whole folder, and with <code>--instellingen</code> it uses what was saved in the window. <code>bwconvert --help</code> shows all options (the command line stays Dutch).</p>
 <div class="pager"><a href="index.html">&larr; Start</a><a href="film.html">Film &rarr;</a></div>
 </main>
-<footer class="bot"><div class="in">negconvert: this help belongs to the version of the program you opened it from.</div></footer>
+<footer class="bot"><div class="in">BWConvert: this help belongs to the version of the program you opened it from.</div></footer>
 </body>
 </html>

@@ -1,7 +1,7 @@
 //! negconvert-gui: open a folder with scanned negatives, look at each converted result, adjust it (also the picture
 //! area, by hand), and convert one negative or the whole film to PSD. All the work is done by the `negconvert` library.
 use eframe::egui;
-use negconvert::{tr, trf, decimals, Language, load_sections, save_sections, COPY_GROUPS, copy_settings, standard_copy_groups, ClipField, clip_field, clip_field_from_flags, ZoneField, ZONE_COLORS, ZONE_ROMAN, ZONES, zone_field, zone_grid, zone_lightness, Region, Overlay, FilmInfo, GearHistory, load_film_info, save_film_info, load_history, remember_gear, add_spots, ensure_thumb, read_thumb, shrink_rgb, write_thumb, THUMB_EDGE, Crop, Measured, Settings, Spot, convert_file, convert_file_version, free_version, versioned, GRADES, DEFAULT_GRADE, advised_grade, grade_index, grade_name, parse_grade, outputs_of, cutout, cutout_to_preview, cutout_to_scan, auto_border, film_files, find_dust, load_settings, load_with, lens_names, look_names, overview, preset_names, preview_to_cutout, psd_path, measure_cut, render_with, save_settings, scan_to_cutout, tone_names, wb_names};
+use negconvert::{tr, trf, decimals, Language, load_sections, save_sections, COPY_GROUPS, copy_settings, standard_copy_groups, ClipField, clip_field, clip_field_from_flags, ZoneField, ZONE_COLORS, ZONE_ROMAN, ZONES, zone_field, zone_grid, zone_lightness, Region, Overlay, FilmInfo, GearHistory, load_film_info, save_film_info, load_history, remember_gear, add_spots, ensure_thumb, read_thumb, shrink_rgb, write_thumb, THUMB_EDGE, Crop, Measured, Settings, Spot, convert_file, convert_file_version, free_version, versioned, GRADES, DEFAULT_GRADE, advised_grade, grade_index, grade_name, parse_grade, outputs_of, cutout, cutout_to_preview, cutout_to_scan, auto_border, film_files, find_dust, load_settings, load_with, lens_names, overview, preview_to_cutout, psd_path, measure_cut, render_with, save_settings, scan_to_cutout, tone_names};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -55,7 +55,7 @@ impl Tab {
     /// The name on the tab, in Dutch or English.
     fn label_in(self, english: bool) -> &'static str {
         let (nl, en) = match self {
-            Tab::Film => ("Film", "Film"), Tab::Frame => ("Kader", "Frame"), Tab::Conversion => ("Conversie", "Conversion"), Tab::Light => ("Licht", "Light"),
+            Tab::Film => ("Film", "Film"), Tab::Frame => ("Kader", "Frame"), Tab::Conversion => ("Conversie", "Conversion"), Tab::Light => ("Adjust", "Adjust"),
             Tab::Retouch => ("Retouch", "Retouch"), Tab::BurnDodge => ("Burn & Dodge", "Burn & Dodge"), Tab::Copy => ("Kopiëren", "Copy"),
             Tab::Export => ("Export", "Export"), Tab::Settings => ("Instellingen", "Settings"),
         };
@@ -119,11 +119,15 @@ fn open_help(english: bool, page: &str) -> Result<PathBuf, String> {
 }
 
 /// Work for the preview thread: the converted result, or the whole scan to draw the picture area on.
-struct PreviewJob { seq: u64, path: PathBuf, settings: Settings, view: View, suggest: Option<f32>, slim: bool, quiet: bool, pick: Option<(f32, f32, f32, f32)>, sky: bool }
+struct PreviewJob { seq: u64, path: PathBuf, settings: Settings, view: View, suggest: Option<f32>, slim: bool, quiet: bool, pick: Option<(f32, f32, f32, f32)>, sky: bool, /** A place of a digital photo (scan pixels) to measure the white balance on. */ white: Option<(f32, f32)> }
+
+/// What the window tells about a scan next to the picture: how well it was exposed, and what straightening the trapezium would do to its film frame.
+#[derive(Clone, Copy, Default)]
+struct Checks { scan: Option<negconvert::ScanCheck>, keystone: Option<negconvert::framecheck::KeystoneCheck>, fit: Option<negconvert::fieldfit::FieldFit>, /** The white balance a digital photo was taken with. */ as_shot: Option<(f32, f32)> }
 
 /// What a result preview was made from: needed to turn a click on it into a place on the cut-out and the scan.
 #[derive(Clone, Copy)]
-struct ResultInfo { w: usize, h: usize, st: usize, cw: usize, ch: usize, geom: Option<Crop>, rot: usize, flip: bool, framed: bool, base: Option<[f32; 3]>, density_range: f32, clip_ends: (f32, f32), grade_middle: Option<f32>, /** What the picture area was found with; None for the quick first look, whose area is only rough. */ frame: Option<u64> }
+struct ResultInfo { w: usize, h: usize, st: usize, cw: usize, ch: usize, geom: Option<Crop>, rot: usize, flip: bool, framed: bool, base: Option<[f32; 3]>, density_range: f32, clip_ends: (f32, f32), grade_middle: Option<f32>, /** What the picture area was found with; None for the quick first look, whose area is only rough. */ frame: Option<u64>, /** How well the scan was exposed, and what straightening the trapezium would do to the film frame; empty for the quick first look. */ check: Checks }
 
 enum Out {
     Result { w: usize, h: usize, rgb: Vec<u8>, note: String, info: ResultInfo, overlays: Vec<Overlay>, zones: ZoneField, clip: ClipField, conv_clip: ClipField, hist: Vec<u32> },
@@ -132,17 +136,27 @@ enum Out {
     Sky(Option<(Vec<Vec<[f32; 2]>>, Vec<Vec<[f32; 2]>>, f32)>),
     /// The film base measured at the place picked on the scan.
     Base([f32; 3]),
+    /// The white balance measured at the place picked on a digital photo (temperature and tint), or why it could not be.
+    White(Result<(f32, f32), String>),
     Scan { w: usize, h: usize, step: usize, rgb: Vec<u8>, geom: Option<Crop>, scan: (usize, usize), frame: u64, /** Why no frame was found, when it was not. */ problem: Option<String> },
 }
 
 /// What the worker threads tell the window.
 enum Msg {
     Folder(PathBuf),
+    /// A light field was made from a photo and kept under this name; or why not (empty: the file dialog was cancelled).
+    Flat(Result<String, String>),
     /// `draft`: a first look, shown while the dust and hair repair of the same request is still going on.
     Preview { seq: u64, result: Result<Out, String>, draft: bool, path: PathBuf },
     Thumb(PathBuf, usize, usize, Vec<u8>, bool),
     Progress { done: usize, name: String, error: Option<String> },
     Finished,
+    /// What a digital photo says about how it was taken.
+    Shot(u64, PathBuf, negconvert::digitaal::Shot),
+    /// How far the contact sheet is.
+    Sheet { done: usize, total: usize },
+    /// The contact sheet is written (with a line per picture that could not be made), or why not.
+    SheetDone(Result<(PathBuf, Vec<String>), String>),
     /// One negative of the film measured for the levels of its film.
     Film { run: u64, done: usize, total: usize, name: String, result: Result<negconvert::FrameLevels, String> },
     /// The spots of the negative that is open, looked for in one other negative of the film: the places they were found at.
@@ -334,6 +348,14 @@ struct App {
     show_measure: bool,
     lens_list: Option<Arc<Vec<String>>>,
     lens_filter: String,
+    /// The light fields (flat fields) that are kept, the one of the negative on screen as the panel shows it, the name typed for a new one,
+    /// whether one is being made, and what happened last.
+    flat_names: Vec<String>,
+    flat_shown: Option<FlatShown>,
+    flat_new_name: String,
+    flat_busy: bool,
+    flat_status: String,
+    flat_delete_ask: bool,
     suggestions: Vec<Spot>,
     /// the hand-picked spots of one negative that the 'wissen' button took away, so they can be put back
     spots_undo: Option<(PathBuf, Vec<Spot>)>,
@@ -371,6 +393,16 @@ struct App {
     film_levels: Option<negconvert::FilmLevels>,
     /// The scan is shown to click on the clear film (the film base) instead of drawing the picture area.
     pick_base: bool,
+    /// Digital: the next click on the picture measures the white balance there.
+    pick_white: bool,
+    /// The contact sheet: what it is to look like, how far it is while it is being made, and the last one that was made.
+    sheet: negconvert::contactvel::SheetOptions,
+    sheet_progress: Option<(usize, usize)>,
+    sheet_done: Option<PathBuf>,
+    sheet_stop: Arc<AtomicBool>,
+    /// What the digital photos of the folder say about how they were taken, as far as they have been read; the number counts the folders.
+    shots: HashMap<PathBuf, negconvert::digitaal::Shot>,
+    shots_run: Arc<std::sync::atomic::AtomicU64>,
     /// The hand-made picture area of a negative that the 'opnieuw automatisch' button took away, so it can be put back.
     crop_undo: Option<(PathBuf, Crop)>,
     /// Where a frame is being dragged over the scan to pick the film base from (the screen place the drag began).
@@ -394,7 +426,6 @@ struct App {
     /// Which sections of the settings panel are open (true) or folded (false); kept in a file, so the window opens as it was left.
     sections: std::collections::BTreeMap<String, bool>,
     /// The colour settings under "Film" are shown (see the tab "Settings").
-    show_color: bool,
     /// The window that copies settings to other negatives: open, which groups are ticked, and to which negative (None: all the others).
     copy_on: Vec<bool>,
     copy_to: Option<usize>,
@@ -454,8 +485,18 @@ fn preview_thread(rx: Receiver<PreviewJob>, tx: Sender<Msg>, ctx: egui::Context,
 }
 
 /// The lens settings a loaded scan depends on (the scanning lens' corrections are made on the whole scan).
-type LensKey = (bool, Option<String>, bool);
-fn lens_key(s: &Settings) -> LensKey { (s.lens_on, s.lens.clone(), s.lens_ca) }
+/// The light field counts too: its name and when it was last made, so a field made again under the same name is read again.
+type LensKey = (bool, Option<String>, bool, Option<(String, u128)>, bool, bool);
+fn lens_key(s: &Settings) -> LensKey {
+    let flat = s.flat.clone().filter(|n| !n.trim().is_empty()).map(|n| { let stamp = negconvert::flatfield::stamp(&n); (n, stamp) });
+    (s.lens_on, s.lens.clone(), s.lens_ca, flat, s.keystone, s.digital)
+}
+
+/// A light field as the settings panel shows it.
+#[derive(Clone)]
+struct FlatShown { name: String, english: bool, body: Result<FlatBody, String> }
+#[derive(Clone)]
+struct FlatBody { title: String, verdict: String, report: String, tex: egui::TextureHandle, size: [usize; 2] }
 
 /// The next negative, read ahead in the background: the one finished scan, and the one being read.
 #[derive(Default)]
@@ -495,7 +536,7 @@ fn prefetch_thread(rx: Receiver<(PathBuf, Settings)>, p: Prefetch) {
 /// conversion itself (the measuring depends on the border margin and clips alone).
 /// `clean` is the cut-out with the automatic dust and hair repair but without the hand-picked spots, and `cut` that with the
 /// spots of `settings` on it: moving a spot or taking one away then costs a copy and the spots, not the whole repair again.
-struct Cached { path: PathBuf, settings: Settings, clean: negconvert::Cutout<'static>, cut: negconvert::Cutout<'static>, measured: Option<((Option<f32>, f32, f32, Option<[f32; 3]>, bool), Measured)> }
+struct Cached { path: PathBuf, settings: Settings, clean: negconvert::Cutout<'static>, cut: negconvert::Cutout<'static>, check: Checks, measured: Option<((Option<f32>, f32, f32, Option<[f32; 3]>, bool), Measured)> }
 
 /// "Strip of two: right-hand negative" holds for the whole film: every negative of the folder gets it. Nothing else of their
 /// settings changes, so frames drawn by hand stay.
@@ -503,13 +544,8 @@ fn set_right_for_film(settings: &mut std::collections::HashMap<PathBuf, Settings
     for p in files { settings.entry(p.clone()).or_default().right = right; }
 }
 
-/// The preset and the choice grey or colour are the film's: every negative of the folder gets them. Nothing else of their settings changes.
-fn set_look_for_film(settings: &mut std::collections::HashMap<PathBuf, Settings>, files: &[PathBuf], preset: &str, gray: bool) {
-    for p in files { let s = settings.entry(p.clone()).or_default(); s.preset = preset.to_string(); s.gray = gray; }
-}
-
 /// Two settings give the same clean cut-out when nothing that shapes the picture area or the automatic repairs differs.
-fn same_clean(a: &Settings, b: &Settings) -> bool { a.right == b.right && a.crop == b.crop && a.dust == b.dust && a.hair == b.hair && a.edge == b.edge && a.format_ratio == b.format_ratio }
+fn same_clean(a: &Settings, b: &Settings) -> bool { a.digital == b.digital && (!a.digital || (a.develop, a.wb_mode, a.wb_kelvin, a.wb_tint, a.grey_from, a.filter) == (b.develop, b.wb_mode, b.wb_kelvin, b.wb_tint, b.grey_from, b.filter)) && a.mono == b.mono && (!a.mono || a.film_base == b.film_base) && a.right == b.right && a.crop == b.crop && a.dust == b.dust && a.hair == b.hair && a.edge == b.edge && a.format_ratio == b.format_ratio }
 
 /// A quick first picture of a scan just read: the scan made several times smaller, cut out and converted with the
 /// settings (without the lens correction, the repairs and the burn & dodge), shown at once. Its geometry is given in scan
@@ -523,7 +559,7 @@ fn quick_look(scan: &negconvert::Scan, s: &Settings, early: &mut dyn FnMut(Resul
     d.crop = d.crop.map(|c| Crop { cx: c.cx / fl, cy: c.cy / fl, cw: c.cw / fl, ch: c.ch / fl, theta: c.theta });
     let Ok(cut) = cutout(&small, &d) else { return };
     let Ok(m) = measure_cut(&cut, &d) else { return };
-    let mut out = result_out(&cut, &d, m);
+    let mut out = result_out(&cut, &d, m, Checks::default());
     if let Ok(Out::Result { info, note, .. }) = &mut out {
         info.st *= f;
         info.cw *= f;
@@ -553,10 +589,11 @@ fn work(job: &PreviewJob, scan: &mut Option<(PathBuf, LensKey, negconvert::Scan)
         let loaded = match take_prefetched(ahead, &job.path, &key) {
             Some(sc) => sc,
             None => {
-                let mut sc = negconvert::load(&job.path)?;
+                let mut sc = if s.digital { negconvert::digitaal::load(&job.path)? } else { negconvert::load(&job.path)? };
                 // the first look comes from a reduced copy, before the scanning lens' correction and the rest
                 if job.view == View::Result && job.suggest.is_none() { quick_look(&sc, s, early); }
                 negconvert::apply_lens(&mut sc, s);
+                negconvert::apply_flat(&mut sc, s);
                 sc
             }
         };
@@ -566,6 +603,7 @@ fn work(job: &PreviewJob, scan: &mut Option<(PathBuf, LensKey, negconvert::Scan)
     if let Some((xa, ya, xb, yb)) = job.pick {
         return negconvert::sample_film_base_area(sc, xa, ya, xb, yb).map(Out::Base).ok_or_else(|| tr!("daar is geen scan (kies binnen het beeld)", "there is no scan there (pick inside the picture)").to_string());
     }
+    if let Some((x, y)) = job.white { return Ok(Out::White(negconvert::digitaal::measure_white(sc, x, y))); }
     if job.sky {
         // the sky is looked for on a cut-out of its own (as it lies in the scan), and handed back in scan pixels
         let cut = cutout(sc, s)?;
@@ -616,14 +654,15 @@ fn work(job: &PreviewJob, scan: &mut Option<(PathBuf, LensKey, negconvert::Scan)
         let clean = negconvert::cutout_early(sc, &bare, &mut |c| {
             if !want_draft { return; }
             if let Ok(m) = measure_cut(c, s) {
-                let mut out = result_out(c, s, m);
+                let mut out = result_out(c, s, m, Checks::default());
                 if let Ok(Out::Result { note, .. }) = &mut out { *note += tr!("; stof en haren worden nog verwijderd...", "; dust and hairs are still being removed..."); }
                 early(out);
             }
         })?.into_owned();
         let mut cut = clean.clone();
         add_spots(&mut cut, &s.spots);
-        *cache = Some(Cached { path: job.path.clone(), settings: s.clone(), clean, cut, measured: None });
+        let check = if s.digital { Checks { as_shot: negconvert::digitaal::as_shot(sc), ..Checks::default() } } else { Checks { scan: negconvert::scancheck::check(sc, &clean, s), keystone: negconvert::framecheck::check(&clean, (sc.w, sc.h), s, sc.keystone.is_some()), fit: sc.flat_fit, as_shot: None } };
+        *cache = Some(Cached { path: job.path.clone(), settings: s.clone(), clean, cut, measured: None, check });
         CUT_KIND.store(2, std::sync::atomic::Ordering::Relaxed);
     }
     let Some(cached) = cache.as_mut() else { return Err(tr!("geen uitsnede", "no cut-out").into()) };
@@ -633,11 +672,11 @@ fn work(job: &PreviewJob, scan: &mut Option<(PathBuf, LensKey, negconvert::Scan)
     if cached.measured.map(|(k, _)| k) != Some(key) { cached.measured = Some((key, measure_cut(&cached.cut, s)?)); }
     let (cut, measured) = (&cached.cut, cached.measured.map(|(_, m)| m));
     let Some(measured) = measured else { return Err(tr!("geen meting", "no measurement").into()) };
-    result_out(cut, s, measured)
+    result_out(cut, s, measured, cached.check)
 }
 
 /// The converted preview of a cut-out, with what the window shows next to it (zones, clipping, the light's spread).
-fn result_out(cut: &negconvert::Cutout, s: &Settings, measured: Measured) -> Result<Out, String> {
+fn result_out(cut: &negconvert::Cutout, s: &Settings, measured: Measured, check: Checks) -> Result<Out, String> {
     // the preview uses the film tool's lookup tables: several times faster, differences far below what shows
     let pos = render_with(cut, s, Some(PREVIEW_EDGE), &measured, true)?;
     let overlays = if s.dodge.is_empty() { Vec::new() } else { negconvert::mask_overlays(cut, s, pos.w, pos.h, pos.step) };
@@ -653,7 +692,7 @@ fn result_out(cut: &negconvert::Cutout, s: &Settings, measured: Measured) -> Res
     // how the light is spread over the picture: 256 steps of its lightness
     let mut hist = vec![0u32; 256];
     for p in rgb.chunks_exact(3) { hist[((0.2126 * p[0] as f32 + 0.7152 * p[1] as f32 + 0.0722 * p[2] as f32 + 0.5) as usize).min(255)] += 1; }
-    Ok(Out::Result { w: pos.w, h: pos.h, rgb, note: cut.note.clone(), overlays, zones, clip, conv_clip, hist, info: ResultInfo { w: pos.w, h: pos.h, st: pos.step, cw: cut.cw, ch: cut.ch, geom: cut.geom, rot: s.rot % 4, flip: s.flip, framed: cut.framed, base: cut.base, density_range: measured.density_range(), clip_ends: measured.clip_ends(), grade_middle: pos.grade_middle, frame: Some(frame_key(s)) } })
+    Ok(Out::Result { w: pos.w, h: pos.h, rgb, note: cut.note.clone(), overlays, zones, clip, conv_clip, hist, info: ResultInfo { w: pos.w, h: pos.h, st: pos.step, cw: cut.cw, ch: cut.ch, geom: cut.geom, rot: s.rot % 4, flip: s.flip, framed: cut.framed, base: cut.base, density_range: measured.density_range(), clip_ends: measured.clip_ends(), grade_middle: pos.grade_middle, frame: Some(frame_key(s)), check } })
 }
 
 impl App {
@@ -669,9 +708,9 @@ impl App {
         cc.egui_ctx.set_visuals(egui::Visuals::dark());
         let mut app = Self {
             folder: None, zone_mode: match std::env::var("NEGCONVERT_SHOT_ZONES").as_deref() { Ok("kleur") => ZoneMode::Color, Ok("grijs") => ZoneMode::Gray, Ok("raster") => ZoneMode::Grid, _ => ZoneMode::Off }, zone_field: None, zone_id: 0, zone_tex: None, zone_hover: None, zone_focus: None, injected: Default::default(), canvas_geo: None, rc_targets: Vec::new(), rc_phase: 0, rc_idx: 0, rc_at: None, rc_pan: None, log_spots: None, clip_hi: std::env::var("NEGCONVERT_SHOT_CLIP").is_ok(), clip_lo: std::env::var("NEGCONVERT_SHOT_CLIP").is_ok(), clip_field: None, conv_clip_field: None, clip_conv: std::env::var("NEGCONVERT_SHOT_CLIP").as_deref() != Ok("beeld"), clip_tex: None, clip_black: std::env::var("NEGCONVERT_CLIP_BLACK").ok().and_then(|v| v.parse().ok()).unwrap_or(negconvert::zone0_max()), clip_white: 254, hist: None, zone_under: None, dodge_sel: 0, dodge_paint: false, dodge_radius: 150.0, dodge_opacity: 100.0, dodge_hardness: 50.0, live: None, shown_seq: 0, warn_since: None, drawing: Vec::new(), dodge_cut: false, drawing_cut: false, dodge_tex: HashMap::new(), show_selection: std::env::var("NEGCONVERT_HIDESEL").is_err(), tab: match std::env::var("NEGCONVERT_SHOT_TAB").as_deref() { Ok("film") => Tab::Film, Ok("kader") => Tab::Frame, Ok("conversie") => Tab::Conversion, Ok("export") => Tab::Export, Ok("instellingen") => Tab::Settings, Ok("burn") => Tab::BurnDodge, Ok("retouch") => Tab::Retouch, Ok("kopieer") => Tab::Copy, Ok("licht") => Tab::Light, _ => Tab::Film }, film: FilmInfo::default(), history: load_history(), files: vec![], selected: 0, settings: HashMap::new(), thumbs: HashMap::new(), thumb_edited: HashSet::new(), finished_psd: HashSet::new(),
-            view: View::Result, preview: None, preview_note: String::new(), preview_error: None, result_info: None, dust_mode: false, dust_radius: 40.0, suggest_sens: 70.0, slim_suggest: std::env::var("NEGCONVERT_SLIM").is_ok(), quiet_suggest: std::env::var("NEGCONVERT_QUIET").is_ok(), show_measure: false, lens_list: None, lens_filter: String::new(),
-            suggestions: Vec::new(), spots_undo: None, spot_stroke: None, stroke_n: 0, last_added: 0, play_idx: 0, play_at: None, film_measure: None, follow: None, follow_run: 0, follow_stop: Arc::new(AtomicBool::new(false)), follow_source: Vec::new(), follow_rows: Vec::new(), follow_added: Vec::new(), follow_failed: 0, grade_progress: None, grade_run: 0, grade_stop: Arc::new(AtomicBool::new(false)), grade_rows: Vec::new(), grade_proposed: None, grade_undo: Vec::new(), wipe_ask: None, wipe_undo: None, film_run: 0, film_frames: Vec::new(), film_levels: None, pick_base: false, crop_undo: None, pick_from: None, pending_base: None, export_psd: false, export_tiff: false, export_dng: false, export_tiff_gray: false, export_packing: negconvert::TiffPacking::Zip, export_jpg: false, export_jpg_quality: negconvert::DEFAULT_JPG_QUALITY, export_dialog: None, export_skip: HashSet::new(), sections: { let mut s = load_sections(); s.entry("export_kies".to_string()).or_insert(false); s }, show_color: negconvert::load_show_color(), copy_on: standard_copy_groups(), copy_to: None, preview_of: None, placeholder: None, brush: negconvert::Mode::Remove, brush_feather: 50.0, brush_opacity: 100.0, show_spots: true, sel_spot: None, src_drag: false, handle_at: None, preview_luma: None, zoom: 1.0, pan: egui::vec2(0.5, 0.5), scan_view: None, grip: None,
-            busy: false, seq: 0, overwrite: false, status: tr!("Kies een map met negatieven (DNG, ARW of RW2).", "Choose a folder with negatives (DNG, ARW or RW2).").into(),
+            view: View::Result, preview: None, preview_note: String::new(), preview_error: None, result_info: None, dust_mode: false, dust_radius: 40.0, suggest_sens: 70.0, slim_suggest: std::env::var("NEGCONVERT_SLIM").is_ok(), quiet_suggest: std::env::var("NEGCONVERT_QUIET").is_ok(), show_measure: false, lens_list: None, lens_filter: String::new(), flat_names: negconvert::flatfield::names(), flat_shown: None, flat_new_name: String::new(), flat_busy: false, flat_status: String::new(), flat_delete_ask: false,
+            suggestions: Vec::new(), spots_undo: None, spot_stroke: None, stroke_n: 0, last_added: 0, play_idx: 0, play_at: None, film_measure: None, follow: None, follow_run: 0, follow_stop: Arc::new(AtomicBool::new(false)), follow_source: Vec::new(), follow_rows: Vec::new(), follow_added: Vec::new(), follow_failed: 0, grade_progress: None, grade_run: 0, grade_stop: Arc::new(AtomicBool::new(false)), grade_rows: Vec::new(), grade_proposed: None, grade_undo: Vec::new(), wipe_ask: None, wipe_undo: None, film_run: 0, film_frames: Vec::new(), film_levels: None, pick_base: false, pick_white: false, sheet: Default::default(), sheet_progress: None, sheet_done: None, sheet_stop: Arc::new(AtomicBool::new(false)), shots: HashMap::new(), shots_run: Default::default(), crop_undo: None, pick_from: None, pending_base: None, export_psd: false, export_tiff: false, export_dng: false, export_tiff_gray: false, export_packing: negconvert::TiffPacking::Zip, export_jpg: false, export_jpg_quality: negconvert::DEFAULT_JPG_QUALITY, export_dialog: None, export_skip: HashSet::new(), sections: { let mut s = load_sections(); s.entry("export_kies".to_string()).or_insert(false); s }, copy_on: standard_copy_groups(), copy_to: None, preview_of: None, placeholder: None, brush: negconvert::Mode::Remove, brush_feather: 50.0, brush_opacity: 100.0, show_spots: true, sel_spot: None, src_drag: false, handle_at: None, preview_luma: None, zoom: 1.0, pan: egui::vec2(0.5, 0.5), scan_view: None, grip: None,
+            busy: false, seq: 0, overwrite: false, status: tr!("Kies een map met gescande negatieven of digitale foto's (camera-raw).", "Choose a folder with scanned negatives or digital photos (camera raws).").into(),
             batch: None, frames: 0, shot_asked: false, dirty: false, last_change: std::time::Instant::now(), asked_at: std::time::Instant::now(), bench_n: 0, sim_n: 0, sim_at: None, bench_next_at: None, preview_tx, prefetch_tx, last_prefetch: None, tx, rx,
         };
         if let Some(p) = start { app.open_folder(&cc.egui_ctx, p); }
@@ -687,13 +726,17 @@ impl App {
 
     fn open_folder(&mut self, ctx: &egui::Context, dir: PathBuf) {
         self.files = film_files(&dir);
-        self.status = if self.files.is_empty() { trf!("Geen DNG, ARW of RW2 in {}", "No DNG, ARW or RW2 in {}", dir.display()) } else { trf!("{} negatieven in {}", "{} negatives in {}", self.files.len(), dir.display()) };
+        self.status = if self.files.is_empty() { trf!("Geen camera-raws in {}", "No camera raws in {}", dir.display()) } else if load_film_info(&dir).digitaal { trf!("{} foto's in {}", "{} photos in {}", self.files.len(), dir.display()) } else { trf!("{} negatieven in {}", "{} negatives in {}", self.files.len(), dir.display()) };
         self.folder = Some(dir.clone());
+        // the light fields of this film lie with it (the folder `lichtveld` next to the negatives)
+        negconvert::flatfield::set_film_dir(Some(&dir));
+        self.flat_names = negconvert::flatfield::names();
         self.film = load_film_info(&dir);
         self.selected = 0;
         // what was set for these negatives last time (picked dust, picture areas, rotation...)
         self.settings = load_settings(&dir).into_iter().map(|(n, s)| (dir.join(n), s)).filter(|(p, _)| self.files.contains(p)).collect();
         if !self.settings.is_empty() { self.status += &trf!(" ({} met bewaarde instellingen)", " ({} with saved settings)", self.settings.len()); }
+        self.fill_digital();
         self.thumbs.clear();
         self.thumb_edited.clear();
         self.forget_picture();
@@ -735,16 +778,74 @@ impl App {
                 if let Ok(th) = ensure_thumb(f) { let _ = tx.send(Msg::Thumb(f.clone(), th.w, th.h, th.rgb, th.edited)); c.request_repaint(); }
             });
         }
+        self.read_shots(ctx);
         self.set_placeholder(ctx);
         self.request_preview();
     }
 
+    /// Asks every photo of a digital folder with what and when it was taken. Reading for a folder that was left stops.
+    fn read_shots(&mut self, ctx: &egui::Context) {
+        self.shots.clear();
+        let run = self.shots_run.fetch_add(1, Ordering::Relaxed) + 1;
+        if !self.film.digitaal { return; }
+        let (files, now, tx, c) = (self.files.clone(), self.shots_run.clone(), self.tx.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            for f in files {
+                if now.load(Ordering::Relaxed) != run { break; }
+                let shot = negconvert::digitaal::shot_of(&f);
+                if tx.send(Msg::Shot(run, f, shot)).is_err() { break; }
+                c.request_repaint();
+            }
+        });
+    }
+
+    /// Under the name of a digital photo: when and how it was taken, and with what.
+    fn shot_label(&self, ui: &mut egui::Ui) {
+        let Some(shot) = self.current().and_then(|p| self.shots.get(p)) else { return };
+        let join = |parts: [String; 2]| parts.into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("  ·  ");
+        for line in [join([shot.when(), shot.how()]), join([shot.camera.clone(), shot.lens.clone()])] {
+            if !line.is_empty() { ui.label(egui::RichText::new(line).weak()); }
+        }
+    }
+
     /// Writes the settings of all negatives next to them, so a later session can carry on (more dust, say).
+    /// In a folder of digital photos every photo starts from the settings of a digital photo (not mirrored, no film edge).
+    fn fill_digital(&mut self) {
+        if !self.film.digitaal { return; }
+        for p in &self.files { self.settings.entry(p.clone()).or_insert_with(negconvert::digital_settings); }
+    }
+
+    /// The folder is film from now on, or digital photos. What was set for the look stays; what only belongs to the one kind changes.
+    fn set_digital(&mut self, ctx: &egui::Context, on: bool) {
+        let Some(dir) = self.folder.clone() else { return };
+        if self.batch.is_some() { self.status = tr!("Wacht tot het omzetten klaar is.", "Wait until converting is done.").into(); return; }
+        self.stop_film_jobs();
+        self.film.digitaal = on;
+        if let Err(e) = save_film_info(&dir, &self.film) { self.status = e; self.film.digitaal = !on; return; }
+        let film = Settings::default();
+        for st in self.settings.values_mut() {
+            st.digital = on;
+            if on { (st.flip, st.mono, st.edge, st.film_base, st.right) = (false, false, 0.0, None, false); }
+            else { (st.flip, st.mono, st.edge) = (film.flip, film.mono, film.edge); }
+        }
+        self.save_now();
+        self.wipe_undo = None;
+        self.grade_undo.clear();
+        self.open_folder(ctx, dir);
+    }
+
     fn save_now(&mut self) {
         self.dirty = false;
         let Some(dir) = self.folder.clone() else { return };
         let by_name: std::collections::HashMap<String, Settings> = self.settings.iter().filter_map(|(p, s)| p.file_name().and_then(|n| n.to_str()).map(|n| (n.to_string(), s.clone()))).collect();
         if let Err(e) = save_settings(&dir, &by_name) { self.status = e; }
+        // the light fields in use go with the film: one that lies only in the library of this login is copied next to the negatives
+        let mut used: Vec<String> = by_name.values().filter_map(|s| s.flat.clone()).filter(|n| !n.trim().is_empty()).collect();
+        used.sort();
+        used.dedup();
+        for n in used {
+            match negconvert::flatfield::copy_to_film(&n) { Ok(Some(_)) => self.flat_names = negconvert::flatfield::names(), Ok(None) => {}, Err(e) => self.status = e }
+        }
     }
 
     /// Takes all hand-picked spots of the current negative away, keeping them so they can be put back.
@@ -770,6 +871,46 @@ impl App {
     }
 
     fn touched(&mut self) { self.dirty = true; self.last_change = std::time::Instant::now(); }
+
+    /// Keeps `flat_shown` the light field of the negative on screen (read again when it is another one, or the language changed).
+    fn sync_flat(&mut self, ctx: &egui::Context) {
+        let want = self.current().and_then(|p| self.settings.get(p)).and_then(|s| s.flat.clone()).filter(|n| !n.trim().is_empty());
+        let english = negconvert::english();
+        let fresh = match (&want, &self.flat_shown) { (None, None) => true, (Some(w), Some(sh)) => sh.name == *w && sh.english == english, _ => false };
+        if fresh { return; }
+        self.flat_shown = want.map(|name| {
+            let body = negconvert::flatfield::load(&name).map(|f| {
+                let (w, h, rgb) = f.heatmap(0.4, 2);
+                let m = &f.info.measure;
+                FlatBody {
+                    title: f.info.title(),
+                    verdict: trf!("Lichtafval: {} ({:.2} stop op het slechtste punt)", "Light falloff: {} ({:.2} stop at the worst place)", m.verdict(), m.worst()),
+                    report: m.report(),
+                    tex: ctx.load_texture(format!("lichtveld-{name}"), egui::ColorImage::from_rgb([w, h], &rgb), egui::TextureOptions::LINEAR),
+                    size: [w, h],
+                }
+            });
+            FlatShown { name, english, body }
+        });
+    }
+
+    /// Asks for a photo of the light and makes a light field of it, in a thread of its own (reading the photo takes a few seconds); the answer
+    /// comes as [`Msg::Flat`].
+    fn start_flat_new(&mut self, ctx: &egui::Context) {
+        if self.flat_busy { return; }
+        self.flat_busy = true;
+        self.flat_status.clear();
+        let (tx, c, name) = (self.tx.clone(), ctx.clone(), self.flat_new_name.clone());
+        std::thread::spawn(move || {
+            let picked = rfd::FileDialog::new().set_title(tr!("Foto van het licht (de filmhouder zonder film)", "Photo of the light (the film holder without film)")).add_filter("RAW", &["dng", "DNG", "arw", "ARW", "rw2", "RW2"]).pick_file();
+            let answer = match picked {
+                None => Err(String::new()),
+                Some(p) => negconvert::flatfield::make_from_file(&p, &name, negconvert::flatfield::SMOOTH_DEFAULT).and_then(|f| negconvert::flatfield::save(&f).map(|_| f.info.name.clone())),
+            };
+            let _ = tx.send(Msg::Flat(answer));
+            c.request_repaint();
+        });
+    }
 
     /// Reads the next negative ahead in the background (called once the current one is on screen, so the two don't compete).
     fn prefetch_next(&mut self) {
@@ -983,60 +1124,75 @@ impl App {
         let mut film = self.film.clone();
         let history = self.history.clone();
         let (mut changed, mut remember) = (false, false);
-        // the preset and the choice grey or colour are for the whole film, and only there when colour is switched on (tab Settings) or a
-        // negative of the film is in colour (so that it can be set back)
-        let show_look = !self.files.is_empty() && (self.show_color || self.settings.values().any(|s| !s.gray));
-        let presets = preset_names();
-        let (mut preset, mut gray) = self.current().and_then(|p| self.settings.get(p)).map(|s| (s.preset.clone(), s.gray)).unwrap_or_else(|| { let d = Settings::default(); (d.preset, d.gray) });
-        let look_before = (preset.clone(), gray);
+        let mut kind: Option<bool> = None;
+        let found = negconvert::digitaal::together(self.files.iter().filter_map(|p| self.shots.get(p)));
+        let (read, total) = (self.shots.len(), self.files.len());
         right_scroll(ui).show(ui, |ui| {
             ui.set_max_width(820.0);
-            ui.heading(trf!("Film: {name}", "Film: {name}"));
+            ui.heading(if film.digitaal { trf!("Foto's: {name}", "Photos: {name}") } else { trf!("Film: {name}", "Film: {name}") });
             ui.add_space(8.0);
-            ui.strong(tr!("Opname", "Shooting"));
-            { let (c, r) = gear_field(ui, &history, tr!("Camera", "Camera"), "camera", &mut film.camera, tr!("bijvoorbeeld Mamiya RB67", "for example Mamiya RB67"), &[]); changed |= c; remember |= r; }
-            { let (c, r) = gear_field(ui, &history, tr!("Film", "Film"), "film", &mut film.film, tr!("bijvoorbeeld Ilford HP5+ 400", "for example Ilford HP5+ 400"), &[]); changed |= c; remember |= r; }
-            { let (c, r) = gear_field(ui, &history, tr!("Filmformaat", "Film format"), "formaat", &mut film.formaat, "135, 120 6x7, 4x5…", &["135", "120 6x4,5", "120 6x6", "120 6x7", "120 6x9", "4x5 inch", "5x7 inch", "8x10 inch"]); changed |= c; remember |= r; }
-            ui.label(tr!("Datum (meestal jaar en maand)", "Date (usually year and month)"));
-            changed |= ui.add(egui::TextEdit::singleline(&mut film.datum).hint_text(tr!("JJJJ, JJJJ-MM of JJJJ-MM-DD", "YYYY, YYYY-MM or YYYY-MM-DD")).desired_width(220.0)).changed();
+            ui.strong(tr!("Wat staat er in deze map?", "What is in this folder?"));
+            ui.horizontal(|ui| {
+                if ui.selectable_label(!film.digitaal, tr!("Film (gescande negatieven)", "Film (scanned negatives)")).clicked() { kind = Some(false); }
+                if ui.selectable_label(film.digitaal, tr!("Digitaal (foto's uit de camera)", "Digital (photos from the camera)")).clicked() { kind = Some(true); }
+            });
+            ui.label(egui::RichText::new(tr!("Dit geldt voor de hele map en wordt bij de map bewaard.", "This holds for the whole folder and is kept with the folder.")).small().weak());
             ui.add_space(12.0);
             ui.separator();
-            ui.strong(tr!("Ontwikkeling", "Development"));
-            ui.label(tr!("Methode", "Method"));
-            ui.horizontal(|ui| {
-                for m in ["Hand", "Jobo"] {
-                    if ui.selectable_label(film.methode == m, m).clicked() { film.methode = if film.methode == m { String::new() } else { m.to_string() }; changed = true; }
-                }
-            });
-            { let (c, r) = gear_field(ui, &history, tr!("Ontwikkelaar", "Developer"), "ontwikkelaar", &mut film.ontwikkelaar, tr!("bijvoorbeeld D-76, Rodinal, HC-110", "for example D-76, Rodinal, HC-110"), &[]); changed |= c; remember |= r; }
-            { let (c, r) = gear_field(ui, &history, tr!("Verdunning", "Dilution"), "verdunning", &mut film.verdunning, tr!("bijvoorbeeld 1+1", "for example 1+1"), &["stock", "1+1", "1+3", "1+25", "1+50", "1+100"]); changed |= c; remember |= r; }
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| { ui.label(tr!("Temperatuur (°C)", "Temperature (°C)")); changed |= ui.add(egui::TextEdit::singleline(&mut film.temperatuur).hint_text("20").desired_width(120.0)).changed(); });
-                ui.add_space(16.0);
-                ui.vertical(|ui| { ui.label(tr!("Tijd (minuten of m:ss)", "Time (minutes or m:ss)")); changed |= ui.add(egui::TextEdit::singleline(&mut film.tijd).hint_text("9:30").desired_width(120.0)).changed(); });
-            });
+            if film.digitaal {
+                ui.strong(tr!("Uit de foto's", "From the photos"));
+                if read < total { ui.label(egui::RichText::new(trf!("lezen… {read} van de {total}", "reading… {read} of {total}")).small().weak()); }
+                egui::Grid::new("uit_de_fotos").num_columns(2).spacing([16.0, 6.0]).show(ui, |ui| {
+                    for (label, value) in [(tr!("Camera", "Camera"), &found.camera), (tr!("Lens", "Lens"), &found.lens), (tr!("Datum", "Date"), &found.date)] {
+                        ui.label(label);
+                        if !value.is_empty() { ui.strong(value.as_str()); }
+                        else if read < total { ui.label("…"); }
+                        else { ui.label(egui::RichText::new(tr!("staat niet in de foto's", "not in the photos")).weak()); }
+                        ui.end_row();
+                    }
+                });
+                ui.add_space(12.0);
+                ui.separator();
+                ui.strong(tr!("Zelf invullen", "Fill in yourself"));
+                ui.label(egui::RichText::new(tr!("Alleen als er iets anders moet staan, bijvoorbeeld als de klok van de camera verkeerd stond. Leeg is: zoals in de foto's.", "Only if it should say something else, for example when the camera's clock was wrong. Empty means: as in the photos.")).small().weak());
+            } else {
+                ui.strong(tr!("Opname", "Shooting"));
+            }
+            let camera_hint = match (film.digitaal, found.camera.is_empty()) {
+                (true, false) => found.camera.clone(),
+                (true, true) => tr!("bijvoorbeeld Sony A7R IV", "for example Sony A7R IV").to_string(),
+                _ => tr!("bijvoorbeeld Mamiya RB67", "for example Mamiya RB67").to_string(),
+            };
+            { let (c, r) = gear_field(ui, &history, tr!("Camera", "Camera"), "camera", &mut film.camera, &camera_hint, &[]); changed |= c; remember |= r; }
+            if !film.digitaal {
+                { let (c, r) = gear_field(ui, &history, tr!("Film", "Film"), "film", &mut film.film, tr!("bijvoorbeeld Ilford HP5+ 400", "for example Ilford HP5+ 400"), &[]); changed |= c; remember |= r; }
+                { let (c, r) = gear_field(ui, &history, tr!("Filmformaat", "Film format"), "formaat", &mut film.formaat, "135, 120 6x7, 4x5…", &["135", "120 6x4,5", "120 6x6", "120 6x7", "120 6x9", "4x5 inch", "5x7 inch", "8x10 inch"]); changed |= c; remember |= r; }
+            }
+            ui.label(if film.digitaal { tr!("Datum", "Date") } else { tr!("Datum (meestal jaar en maand)", "Date (usually year and month)") });
+            let date_hint = if film.digitaal && !found.date.is_empty() { found.date.clone() } else { tr!("JJJJ, JJJJ-MM of JJJJ-MM-DD", "YYYY, YYYY-MM or YYYY-MM-DD").to_string() };
+            changed |= ui.add(egui::TextEdit::singleline(&mut film.datum).hint_text(date_hint).desired_width(220.0)).changed();
+            if !film.digitaal {
+                ui.add_space(12.0);
+                ui.separator();
+                ui.strong(tr!("Ontwikkeling", "Development"));
+                ui.label(tr!("Methode", "Method"));
+                ui.horizontal(|ui| {
+                    for m in ["Hand", "Jobo"] {
+                        if ui.selectable_label(film.methode == m, m).clicked() { film.methode = if film.methode == m { String::new() } else { m.to_string() }; changed = true; }
+                    }
+                });
+                { let (c, r) = gear_field(ui, &history, tr!("Ontwikkelaar", "Developer"), "ontwikkelaar", &mut film.ontwikkelaar, tr!("bijvoorbeeld D-76, Rodinal, HC-110", "for example D-76, Rodinal, HC-110"), &[]); changed |= c; remember |= r; }
+                { let (c, r) = gear_field(ui, &history, tr!("Verdunning", "Dilution"), "verdunning", &mut film.verdunning, tr!("bijvoorbeeld 1+1", "for example 1+1"), &["stock", "1+1", "1+3", "1+25", "1+50", "1+100"]); changed |= c; remember |= r; }
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| { ui.label(tr!("Temperatuur (°C)", "Temperature (°C)")); changed |= ui.add(egui::TextEdit::singleline(&mut film.temperatuur).hint_text("20").desired_width(120.0)).changed(); });
+                    ui.add_space(16.0);
+                    ui.vertical(|ui| { ui.label(tr!("Tijd (minuten of m:ss)", "Time (minutes or m:ss)")); changed |= ui.add(egui::TextEdit::singleline(&mut film.tijd).hint_text("9:30").desired_width(120.0)).changed(); });
+                });
+            }
             ui.add_space(8.0);
             ui.label(tr!("Opmerkingen", "Notes"));
             changed |= ui.add(egui::TextEdit::multiline(&mut film.opmerkingen).desired_rows(4).desired_width(f32::INFINITY)).changed();
-            if show_look {
-                ui.add_space(8.0);
-                ui.separator();
-                ui.strong(tr!("Kleur", "Color"));
-                egui::ComboBox::from_label(tr!("Preset", "Preset")).selected_text(preset.clone()).show_ui(ui, |ui| {
-                    for p in &presets { ui.selectable_value(&mut preset, p.to_string(), *p); }
-                });
-                ui.horizontal(|ui| {
-                    ui.label(tr!("Uitvoer", "Output"));
-                    ui.selectable_value(&mut gray, true, tr!("Grijs", "Grey"));
-                    ui.selectable_value(&mut gray, false, tr!("Kleur", "Color"));
-                });
-            }
         });
-        if (preset.clone(), gray) != look_before {
-            set_look_for_film(&mut self.settings, &self.files, &preset, gray);
-            self.touched();
-            self.request_preview();
-        }
         if changed {
             // the format shapes the frame
             let reshaped = negconvert::format_ratio(&film.formaat) != negconvert::format_ratio(&self.film.formaat);
@@ -1045,13 +1201,13 @@ impl App {
             if reshaped { self.request_preview(); }
         }
         if remember { self.history = remember_gear(&self.film); }
+        if let Some(on) = kind.filter(|on| *on != self.film.digitaal) { let c = ui.ctx().clone(); self.set_digital(&c, on); }
     }
 
     /// The settings of the window itself: the language.
     fn settings_page(&mut self, ui: &mut egui::Ui) {
         let before = negconvert::language();
         let mut chosen = before;
-        let mut show_color = self.show_color;
         right_scroll(ui).show(ui, |ui| {
             ui.set_max_width(820.0);
             ui.heading(tr!("Instellingen", "Settings"));
@@ -1061,15 +1217,7 @@ impl App {
                 ui.selectable_value(&mut chosen, Language::Dutch, "Nederlands");
                 ui.selectable_value(&mut chosen, Language::English, "English");
             });
-            ui.add_space(4.0);
-            ui.add_space(16.0);
-            ui.strong(tr!("Kleur", "Color"));
-            ui.checkbox(&mut show_color, tr!("Kleur tonen op het tabblad Film", "Show color on the Film tab"));
         });
-        if show_color != self.show_color {
-            self.show_color = show_color;
-            if let Err(e) = negconvert::save_show_color(show_color) { self.status = trf!("de kleurkeuze bewaren is mislukt: {e}", "saving the color choice failed: {e}"); }
-        }
         if chosen != before { self.change_language(chosen); }
     }
 
@@ -1104,6 +1252,7 @@ impl App {
         self.scan_view = None;
         self.grip = None;
         self.pick_from = None;
+        self.pick_white = false;
         self.hist = None;
         self.clip_field = None;
         self.conv_clip_field = None;
@@ -1153,7 +1302,7 @@ impl App {
         let Some(p) = self.current().cloned() else { return };
         let Some(th) = read_thumb(&p) else { return };
         let flip = self.settings.get(&p).map(|s| s.flip).unwrap_or(true);
-        let rgb = if th.edited { th.rgb } else { rough_positive(&th.rgb, th.w, th.h, flip) };
+        let rgb = if th.edited || self.film.digitaal { th.rgb } else { rough_positive(&th.rgb, th.w, th.h, flip) };
         self.placeholder = Some((p, ctx.load_texture("placeholder", egui::ColorImage::from_rgb([th.w, th.h], &rgb), egui::TextureOptions::LINEAR)));
     }
 
@@ -1200,6 +1349,66 @@ impl App {
 
     fn current(&self) -> Option<&PathBuf> { self.files.get(self.selected) }
 
+    fn start_sheet(&mut self, ctx: &egui::Context) {
+        let Some(dir) = self.folder.clone() else { return };
+        let items: Vec<(PathBuf, Settings)> = chosen_for_export(&self.files, &self.export_skip).into_iter().map(|p| (p.clone(), self.film_settings(self.settings.get(p).cloned().unwrap_or_default()))).collect();
+        if items.is_empty() || self.sheet_progress.is_some() { return; }
+        let o = self.sheet;
+        let out = negconvert::contactvel::sheet_path(&dir, o.paper);
+        let stop = Arc::new(AtomicBool::new(false));
+        self.sheet_stop = stop.clone();
+        self.sheet_progress = Some((0, items.len()));
+        self.sheet_done = None;
+        let (tx, c) = (self.tx.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let tell = std::sync::Mutex::new((tx.clone(), c.clone()));
+            let result = negconvert::contactvel::make(&dir, &items, &o, &out, &stop, &|done, total| {
+                if let Ok(t) = tell.lock() { let _ = t.0.send(Msg::Sheet { done, total }); t.1.request_repaint(); }
+            });
+            let _ = tx.send(Msg::SheetDone(result.map(|errors| (out, errors))));
+            c.request_repaint();
+        });
+    }
+
+    /// The contact sheet, on the Export tab.
+    fn sheet_options(&mut self, ui: &mut egui::Ui) {
+        use negconvert::contactvel::SheetPaper;
+        ui.label(tr!("De foto's die hierboven zijn gekozen, elk met zijn eigen instellingen, klein naast elkaar op een vel om te printen. Het wordt een PDF (300 dpi) in de map 'contactvel'.", "The pictures chosen above, each with its own settings, small and side by side on a sheet to print. It becomes a PDF (300 dpi) in the folder 'contactsheet'."));
+        let idle = self.sheet_progress.is_none();
+        ui.add_enabled_ui(idle, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(tr!("Papier", "Paper"));
+                for p in SheetPaper::ALL { ui.selectable_value(&mut self.sheet.paper, p, p.label()); }
+            });
+            ui.horizontal(|ui| {
+                ui.label(tr!("Naast elkaar", "Side by side"));
+                ui.add(egui::Slider::new(&mut self.sheet.columns, 3..=10));
+            });
+            ui.checkbox(&mut self.sheet.names, tr!("Bestandsnamen eronder", "File names below"));
+        });
+        match self.sheet_progress {
+            Some((done, total)) => {
+                ui.horizontal(|ui| {
+                    ui.add(egui::ProgressBar::new(done as f32 / total.max(1) as f32).desired_width(220.0).text(format!("{done}/{total}")));
+                    if ui.button(tr!("Stoppen", "Stop")).clicked() { self.sheet_stop.store(true, Ordering::Relaxed); }
+                });
+            }
+            None => {
+                let n = chosen_for_export(&self.files, &self.export_skip).len();
+                if ui.add_enabled(n > 0 && self.batch.is_none(), egui::Button::new(trf!("Contactvel maken ({n})", "Make contact sheet ({n})"))).clicked() { let c = ui.ctx().clone(); self.start_sheet(&c); }
+            }
+        }
+        if let Some(path) = self.sheet_done.clone() {
+            ui.label(trf!("Gemaakt: {}", "Made: {}", path.display()));
+            if ui.button(tr!("Openen om te printen", "Open to print")).clicked() {
+                match std::process::Command::new("xdg-open").arg(&path).spawn() {
+                    Ok(mut child) => { std::thread::spawn(move || { let _ = child.wait(); }); }
+                    Err(e) => self.status = e.to_string(),
+                }
+            }
+        }
+    }
+
     fn settings_of(&mut self) -> Option<&mut Settings> {
         let p = self.files.get(self.selected)?.clone();
         Some(self.settings.entry(p).or_default())
@@ -1214,7 +1423,7 @@ impl App {
         self.preview_error = None;
         self.asked_at = std::time::Instant::now();
         dlog(&format!("voorbeeld gevraagd #{} {} plekjes {} stof {:?} haren {:?}", self.seq, path.file_name().and_then(|n| n.to_str()).unwrap_or("?"), settings.spots.len(), settings.dust, settings.hair));
-        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: self.view, suggest: None, slim: false, quiet: false, pick: None, sky: false });
+        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: self.view, suggest: None, slim: false, quiet: false, pick: None, sky: false, white: None });
     }
 
     /// Asks for dust spots to propose (found on the cut-out, in scan pixels).
@@ -1226,7 +1435,7 @@ impl App {
         self.seq += 1;
         self.busy = true;
         dlog(&format!("voorstellen gevraagd #{} plekjes {}", self.seq, settings.spots.len()));
-        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Result, suggest: Some(sensitivity), slim: self.slim_suggest, quiet: self.quiet_suggest, pick: None, sky: false });
+        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Result, suggest: Some(sensitivity), slim: self.slim_suggest, quiet: self.quiet_suggest, pick: None, sky: false, white: None });
     }
 
     /// Asks for the sky of the current negative (found on the cut-out) to become a burn and dodge selection.
@@ -1240,7 +1449,7 @@ impl App {
         self.busy = true;
         self.status = tr!("De lucht wordt gezocht...", "Looking for the sky...").into();
         dlog(&format!("lucht gevraagd #{}", self.seq));
-        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Result, suggest: None, slim: false, quiet: false, pick: None, sky: true });
+        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Result, suggest: None, slim: false, quiet: false, pick: None, sky: true, white: None });
     }
 
     fn set_view(&mut self, v: View) {
@@ -1367,7 +1576,7 @@ impl App {
         match what {
             Wipe::Photo(path) => {
                 let old = self.settings.get(&path).cloned();
-                let new = Settings::default();
+                let new = if self.film.digitaal { negconvert::digital_settings() } else { Settings::default() };
                 dlog(&format!("knop: instellingen van {} gewist", path.file_name().and_then(|n| n.to_str()).unwrap_or("?")));
                 self.settings.insert(path.clone(), new);
                 self.wipe_undo = Some(WipeUndo { settings: vec![(path, old)], film_base: None });
@@ -1378,6 +1587,7 @@ impl App {
                 let old: Vec<(PathBuf, Option<Settings>)> = self.settings.drain().map(|(p, s)| (p, Some(s))).collect();
                 let n = self.files.len();
                 let film_base = self.film.film_base.take();
+                self.fill_digital();
                 let _ = save_film_info(&dir, &self.film);
                 self.stop_film_jobs();
                 dlog(&format!("knop: instellingen van de hele film gewist ({} negatieven)", old.len()));
@@ -1478,11 +1688,12 @@ impl App {
         self.seq += 1;
         self.busy = true;
         dlog(&format!("filmbasis gekozen op ({xa:.0},{ya:.0})-({xb:.0},{yb:.0}) van {}", path.file_name().and_then(|n| n.to_str()).unwrap_or("?")));
-        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Scan, suggest: None, slim: false, quiet: false, pick: Some((xa, ya, xb, yb)), sky: false });
+        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Scan, suggest: None, slim: false, quiet: false, pick: Some((xa, ya, xb, yb)), sky: false, white: None });
     }
 
     /// The settings of a negative with what holds for the film put in: its film base (the one picked for this negative alone, else the film's).
     fn film_settings(&self, mut s: Settings) -> Settings {
+        if s.digital { (s.film_base, s.format_ratio) = (None, None); return s; }
         s.film_base = s.film_base.or(self.film.film_base);
         s.format_ratio = negconvert::format_ratio(&self.film.formaat);
         s
@@ -1491,8 +1702,16 @@ impl App {
     /// [`film_settings`] for the preview: a film base just picked also counts, before it is given to the film or to this negative.
     fn job_settings(&self, s: Settings) -> Settings {
         let mut s = self.film_settings(s);
-        if let Some(b) = self.pending_base { s.film_base = Some(b); }
+        if let Some(b) = self.pending_base.filter(|_| !s.digital) { s.film_base = Some(b); }
         s
+    }
+
+    fn request_white(&mut self, x: f32, y: f32) {
+        let Some(path) = self.current().cloned() else { return };
+        let settings = self.job_settings(self.settings.get(&path).cloned().unwrap_or_default());
+        self.seq += 1;
+        self.busy = true;
+        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Result, suggest: None, slim: false, quiet: false, pick: None, sky: false, white: Some((x, y)) });
     }
 
     fn start_batch(&mut self, ctx: &egui::Context, only_current: bool) {
@@ -1523,9 +1742,28 @@ impl App {
     }
 
     fn pump(&mut self, ctx: &egui::Context) {
+        self.sync_flat(ctx);
         while let Ok(m) = self.rx.try_recv() {
             match m {
                 Msg::Folder(p) => self.open_folder(ctx, p),
+                Msg::Flat(r) => {
+                    self.flat_busy = false;
+                    match r {
+                        Ok(name) => {
+                            // a new recording is made for the film that is open: it is the light field of the whole film at once
+                            self.flat_names = negconvert::flatfield::names();
+                            self.flat_shown = None;
+                            self.flat_new_name.clear();
+                            for p in self.files.clone() { self.settings.entry(p).or_default().flat = Some(name.clone()); }
+                            self.flat_status = trf!("Lichtveld '{name}' gemaakt en gekozen voor de hele film.", "Light field '{name}' made and chosen for the whole film.");
+                            self.last_prefetch = None;
+                            self.touched();
+                            self.request_preview();
+                        }
+                        Err(e) if e.is_empty() => {}
+                        Err(e) => self.flat_status = e,
+                    }
+                }
                 // the newest answer, or one that is older but newer than what is shown (and for the same negative): while a slider is held
                 // every move asks again, and an answer is always out of date by the time it is there; showing them as they come lets the
                 // picture follow the slider instead of waiting for it to stop
@@ -1570,6 +1808,18 @@ impl App {
                             self.pick_base = false;
                             self.status = decimals(trf!("Blanke film gekozen: {:.3} {:.3} {:.3}. Kies onder Filmbasis of ze voor de hele film is of alleen voor dit negatief.", "Clear film picked: {:.3} {:.3} {:.3}. Choose under Film base whether it is for the whole film or for this negative only.", rgb[0], rgb[1], rgb[2]));
                             self.view = View::Result;
+                            self.request_preview();
+                        }
+                        Ok(Out::White(found)) => {
+                            match found {
+                                Ok((k, tint)) => {
+                                    self.pick_white = false;
+                                    if let Some(st) = self.settings_of() { (st.wb_mode, st.wb_kelvin, st.wb_tint) = (negconvert::WhiteBalance::Custom, k.round(), tint.round()); }
+                                    self.status = trf!("Witbalans gemeten: {:.0} K, tint {:.0}.", "White balance measured: {:.0} K, tint {:.0}.", k, tint);
+                                    self.touched();
+                                }
+                                Err(e) => self.status = e,
+                            }
                             self.request_preview();
                         }
                         Ok(Out::Sky(found)) => {
@@ -1651,6 +1901,18 @@ impl App {
                         self.status = match &self.film_levels { Some(_) => tr!("Film gemeten: zie de uitkomst op het tabblad Conversie, onder Voor de conversie (meting).", "Film measured: see the result on the Conversion tab, under Before the conversion (measuring).").to_string(), None => tr!("Film meten mislukt: geen enkel negatief was te meten.", "Measuring the film failed: not one negative could be measured.").to_string() };
                     }
                 }
+                Msg::Shot(run, path, shot) => { if run == self.shots_run.load(Ordering::Relaxed) { self.shots.insert(path, shot); } }
+                Msg::Sheet { done, total } => { if self.sheet_progress.is_some() { self.sheet_progress = Some((done, total)); } }
+                Msg::SheetDone(result) => {
+                    self.sheet_progress = None;
+                    match result {
+                        Ok((path, errors)) => {
+                            self.status = if errors.is_empty() { trf!("Contactvel klaar: {}", "Contact sheet done: {}", path.display()) } else { trf!("Contactvel klaar, maar {} niet gelukt: {}", "Contact sheet done, but {} failed: {}", errors.len(), errors.join("; ")) };
+                            self.sheet_done = Some(path);
+                        }
+                        Err(e) => self.status = e,
+                    }
+                }
                 Msg::Finished => {
                     if let Some(b) = self.batch.take() {
                         self.status = if b.errors.is_empty() { trf!("Klaar: {} negatieven verwerkt (in {})", "Done: {} negatives processed (in {})", b.done, b.folders) } else { trf!("Klaar met {} fout(en): {}", "Done with {} error(s): {}", b.errors.len(), b.errors.join("; ")) };
@@ -1665,10 +1927,14 @@ impl App {
     fn effective_crop(&self) -> Option<Crop> {
         let path = self.current()?;
         let s = self.settings.get(path).cloned().unwrap_or_default();
-        let manual = s.crop;
+        let (manual, s_digital) = (s.crop, s.digital);
         let now = frame_key(&self.job_settings(s));
         let preview = self.result_info.filter(|_| self.preview_of.as_ref() == Some(path)).map(|i| (i.frame, i.geom));
         let scan = self.scan_here().map(|sv| (sv.frame, sv.geom, sv.scan));
+        if s_digital && manual.is_none() {
+            let (_, _, (w, h)) = scan?;
+            return Some(Crop { cx: w as f32 / 2.0, cy: h as f32 / 2.0, cw: w as f32, ch: h as f32, theta: 0.0 });
+        }
         area_in_force(manual, now, preview, scan)
     }
 
@@ -1717,6 +1983,15 @@ impl App {
         ui.painter().with_clip_rect(rect).image(tex.id(), rect, uv, egui::Color32::WHITE);
 
         self.canvas_geo = Some((rect, uv, ts));
+        if self.pick_white && self.tab == Tab::Light {
+            if resp.hovered() { ctx.set_cursor_icon(egui::CursorIcon::Crosshair); }
+            if resp.clicked() {
+                if let Some(pos) = resp.interact_pointer_pos() {
+                    let (px, py) = ((uv.min.x + (pos.x - rect.min.x) / rect.width() * uv.width()) * ts.x, (uv.min.y + (pos.y - rect.min.y) / rect.height() * uv.height()) * ts.y);
+                    if let Some((x, y)) = self.scan_of_preview(px, py) { self.request_white(x, y); }
+                }
+            }
+        }
         let to_screen = |px: f32, py: f32| egui::pos2(rect.min.x + (px / ts.x - uv.min.x) / uv.width() * rect.width(), rect.min.y + (py / ts.y - uv.min.y) / uv.height() * rect.height());
         let to_preview = |p: egui::Pos2| ((uv.min.x + (p.x - rect.min.x) / rect.width() * uv.width()) * ts.x, (uv.min.y + (p.y - rect.min.y) / rect.height() * uv.height()) * ts.y);
         let screen_per_preview = rect.width() / ts.x / uv.width();
@@ -2212,6 +2487,7 @@ impl App {
                     return;
                 };
                 ui.heading(name);
+                self.shot_label(ui);
                 let (mut mode, mut radius, mut feather, mut opacity, mut sens, mut slim, mut quiet) = (self.brush, self.dust_radius, self.brush_feather, self.brush_opacity, self.suggest_sens, self.slim_suggest, self.quiet_suggest);
                 let mut show_spots = self.show_spots;
                 let (n_sug, zoomed) = (self.suggestions.len(), self.zoom > 1.01);
@@ -3088,12 +3364,19 @@ impl eframe::App for App {
                     return;
                 };
                 ui.heading(name);
-                let (tones, wbs, looks) = (tone_names(), wb_names(), look_names());
+                self.shot_label(ui);
+                let tones = tone_names();
+                let digital = self.film.digitaal;
+                let (picking_white, mut want_white) = (self.pick_white, None::<bool>);
                 let n_files = self.files.len();
                 let mut show_measure = self.show_measure;
                 // only from a preview of this negative: not from the one before while the new one is on its way
                 let measured_here = self.result_info.filter(|_| self.preview_of.as_ref() == self.current());
                 let (film_base, auto_base, measured) = (self.film.film_base, measured_here.and_then(|i| i.base), measured_here.is_some());
+                let scan_check = measured_here.and_then(|i| i.check.scan);
+                let as_shot = measured_here.and_then(|i| i.check.as_shot);
+                let keystone_check = measured_here.and_then(|i| i.check.keystone);
+                let field_fit = measured_here.and_then(|i| i.check.fit);
                 let (density_range, grade_middle, clip_ends) = (measured_here.map(|i| i.density_range), measured_here.and_then(|i| i.grade_middle), measured_here.map(|i| i.clip_ends));
                 let (mut want_pick, mut clear_base, mut want_measure, mut use_levels, mut drop_levels) = (false, false, false, false, false);
                 let (mut pend_film, mut pend_here, mut pend_drop, mut clear_own) = (false, false, false, false);
@@ -3115,6 +3398,12 @@ impl eframe::App for App {
                 let mut lens_filter = self.lens_filter.clone();
                 let lens_list = self.lens_list.clone();
                 let (mut want_lens_list, mut lens_dirty) = (false, false);
+                let (flat_names, flat_shown, flat_busy, flat_status) = (self.flat_names.clone(), self.flat_shown.clone(), self.flat_busy, self.flat_status.clone());
+                let mut flat_new_name = self.flat_new_name.clone();
+                let mut flat_delete_ask = self.flat_delete_ask;
+                let (mut flat_dirty, mut want_flat_new, mut want_flat_delete) = (false, false, false);
+                // what the last preview says about the light field
+                let flat_note: String = self.preview_note.split("; ").filter(|p| p.starts_with("lichtveld") || p.starts_with("light field")).collect::<Vec<_>>().join("; ");
                 // "strip of two" was changed: the frame of this negative that was drawn by hand, if it had one
                 let mut right_dirty: Option<Option<Crop>> = None;
                 // what the last preview says about the scanning lens
@@ -3125,16 +3414,25 @@ impl eframe::App for App {
                 let self_busy = self.busy;
                 let in_scan = self.view == View::Scan;
                 let mut sections = self.sections.clone();
-                let kader_open = on_frame && section_header(ui, &mut sections, "kader", tr!("Kader", "Frame"));
+                let kader_open = on_frame && section_header(ui, &mut sections, "kader", if digital { tr!("Uitsnede", "Crop") } else { tr!("Kader", "Frame") });
                 // the view switch stays in sight, folded or not (on the conversion tab for picking the film base on the scan)
                 if on_frame || on_conv {
                     ui.horizontal(|ui| {
                         if ui.selectable_label(!in_scan, tr!("Uitsnede", "Crop")).clicked() { new_view = Some(View::Result); }
-                        if ui.selectable_label(in_scan, tr!("Hele scan (kader aanpassen)", "Whole scan (adjust frame)")).clicked() { new_view = Some(View::Scan); }
+                        if ui.selectable_label(in_scan, if digital { tr!("Hele foto (uitsnede aanpassen)", "Whole photo (adjust crop)") } else { tr!("Hele scan (kader aanpassen)", "Whole scan (adjust frame)") }).clicked() { new_view = Some(View::Scan); }
                     });
                 }
                 let (mut redo_frame, mut restore_crop) = (false, false);
-                if kader_open {
+                if kader_open && digital {
+                    let n_crop = self.files.get(self.selected).and_then(|p| self.settings.get(p)).map(|s| s.crop.is_some()).unwrap_or(false);
+                    let can_restore = matches!((&self.crop_undo, self.files.get(self.selected)), (Some((p, _)), Some(cur)) if p == cur) && !n_crop;
+                    ui.horizontal(|ui| {
+                        if ui.add_enabled(n_crop, egui::Button::new(tr!("Terug naar de hele foto", "Back to the whole photo"))).clicked() { redo_frame = true; }
+                        if can_restore && ui.button(tr!("Mijn uitsnede terugzetten", "Put my crop back")).clicked() { restore_crop = true; }
+                    });
+                    ui.label(if n_crop { tr!("Deze foto heeft een uitsnede die je zelf hebt gemaakt.", "This photo has a crop you made yourself.") } else { tr!("De hele foto. Sleep op 'Hele foto' de randen naar binnen voor een uitsnede.", "The whole photo. On 'Whole photo', drag the edges inwards for a crop.") });
+                }
+                if kader_open && !digital {
                 // the film's format: its shape helps the automatic frame where one side is clear and the other is not
                 ui.horizontal(|ui| {
                     ui.label(tr!("Formaat", "Format"));
@@ -3186,16 +3484,16 @@ impl eframe::App for App {
                                 let (mut deg, before) = (auto.theta.to_degrees(), auto.theta.to_degrees());
                                 // the slider rounds its value: only a real move makes the area hand-made
                                 if slider(ui, tr!("Kanteling (graden)", "Tilt (degrees)"), &mut deg, -8.0..=8.0) && (deg - before).abs() > 0.05 { s.crop = Some(Crop { theta: deg.to_radians(), ..auto }); crop_changed = true; }
-                                ui.label(if no_frame { tr!("Geen kader gevonden: sleep het op de hele scan op zijn plaats.", "No frame found: drag it into place on the whole scan.") } else { tr!("Automatisch gevonden.", "Found automatically.") });
+                                if !digital { ui.label(if no_frame { tr!("Geen kader gevonden: sleep het op de hele scan op zijn plaats.", "No frame found: drag it into place on the whole scan.") } else { tr!("Automatisch gevonden.", "Found automatically.") }); }
                             }
                             (None, None) => {
                                 ui.add_enabled_ui(false, |ui| slider(ui, tr!("Kanteling (graden)", "Tilt (degrees)"), &mut 0.0, -8.0..=8.0));
-                                ui.label(if in_scan && self_busy { tr!("Het kader wordt gezocht…", "Looking for the frame…") } else { tr!("Open 'Hele scan' om het kader te zien.", "Open 'Whole scan' to see the frame.") });
+                                if !digital { ui.label(if in_scan && self_busy { tr!("Het kader wordt gezocht…", "Looking for the frame…") } else { tr!("Open 'Hele scan' om het kader te zien.", "Open 'Whole scan' to see the frame.") }); }
                             }
                         }
                     });
                     ui.scope(|ui| {
-                        if s.crop.is_none() {
+                        if s.crop.is_none() && !digital {
                             changed |= slider_d(ui, tr!("Zwarte filmrand rondom (%)", "Black film edge around (%)"), &mut s.edge, 0.0..=8.0, 3.0);
                         }
                     });
@@ -3205,14 +3503,14 @@ impl eframe::App for App {
                     // one choice for the whole film. A hand-made frame of this negative makes way for the other half (it can be put
                     // back); those of the other negatives stay
                     let right_before = s.right;
-                    if ui.checkbox(&mut s.right, tr!("Strook van twee: rechter negatief (hele film)", "Strip of two: right-hand negative (whole film)")).changed() { changed = true; }
+                    if !digital && ui.checkbox(&mut s.right, tr!("Strook van twee: rechter negatief (hele film)", "Strip of two: right-hand negative (whole film)")).changed() { changed = true; }
                     if s.right != right_before { right_dirty = Some(s.crop.take()); crop_changed = true; }
                     ui.horizontal(|ui| {
                         ui.label(tr!("Draaien", "Rotate"));
                         for (r, t) in [(0, "0°"), (1, "90°"), (2, "180°"), (3, "270°")] { changed |= ui.selectable_value(&mut s.rot, r, t).changed(); }
                     });
                     }
-                    if on_frame && section_header(ui, &mut sections, "lens", tr!("Lens van de scan", "Scanning lens")) {
+                    if on_frame && section_header(ui, &mut sections, "lens", if digital { tr!("Lens van de camera", "Camera lens") } else { tr!("Lens van de scan", "Scanning lens") }) {
                     let lens_before = (s.lens_on, s.lens.clone(), s.lens_ca);
                     ui.checkbox(&mut s.lens_on, tr!("Lenscorrectie aan (vervorming en vignettering)", "Lens correction on (distortion and vignetting)"));
                     ui.checkbox(&mut s.lens_ca, tr!("Kleurfout verwijderen", "Remove color fringing"));
@@ -3240,10 +3538,89 @@ impl eframe::App for App {
                     });
                     if (s.lens_on, s.lens.clone(), s.lens_ca) != lens_before { lens_dirty = true; changed = true; }
                     }
-                    if on_conv && section_header(ui, &mut sections, "meting", tr!("Voor de conversie (meting)", "Before the conversion (measuring)")) {
+                    if on_frame && !digital && section_header(ui, &mut sections, "lichtveld", tr!("Lichtveld (flatfield)", "Light field (flat field)")) {
+                    let flat_before = (s.flat.clone(), s.keystone);
+                    ui.label(egui::RichText::new(tr!("Haalt de ongelijkmatigheid van het licht en de vignettering weg met een foto van het licht alleen (de filmhouder zonder film), met dezelfde camera, lens, diafragma en hetzelfde licht als de negatieven. Eén keuze voor de hele film.", "Removes the unevenness of the light and the vignetting with a photo of the light alone (the film holder without film), made with the same camera, lens, aperture and light as the negatives. One choice for the whole film.")).small().weak());
+                    ui.horizontal(|ui| {
+                        ui.label(tr!("Lichtveld:", "Light field:"));
+                        egui::ComboBox::from_id_salt("lichtveld-keuze").selected_text(s.flat.clone().unwrap_or_else(|| tr!("geen", "none").into())).show_ui(ui, |ui| {
+                            ui.selectable_value(&mut s.flat, None, tr!("geen", "none"));
+                            for n in &flat_names { ui.selectable_value(&mut s.flat, Some(n.clone()), n.as_str()); }
+                        });
+                    });
+                    if let Some(name) = s.flat.as_deref().filter(|n| !n.trim().is_empty()) {
+                        // the field belongs to the film: it lies in the folder `lichtveld` next to the negatives, whoever is logged in
+                        let with_film = negconvert::flatfield::in_film(name);
+                        let (text, tone) = if with_film { (tr!("Dit lichtveld wordt bij de film bewaard (map lichtveld naast de negatieven).", "This light field is kept with the film (folder lichtveld next to the negatives)."), None) }
+                            else { (tr!("Dit lichtveld staat alleen bij deze gebruiker; het gaat bij de film zodra de instellingen worden bewaard.", "This light field is only kept for this login; it goes with the film as soon as the settings are saved."), Some(egui::Color32::from_rgb(235, 190, 90))) };
+                        match tone { Some(c) => { ui.colored_label(c, egui::RichText::new(text).size(12.0)); } None => { ui.label(egui::RichText::new(text).size(12.0).weak()); } }
+                    }
+                    if s.flat.is_some() {
+                        if let Some(f) = field_fit {
+                            match f.warning() {
+                                Some(w) => { ui.colored_label(egui::Color32::from_rgb(235, 190, 90), egui::RichText::new(w).size(12.0)); }
+                                None => { ui.label(egui::RichText::new(f.fine()).size(12.0).weak()); }
+                            }
+                        }
+                        if let Some(k) = keystone_check {
+                            let tone = match k.effect() { negconvert::framecheck::Effect::Helps => egui::Color32::from_rgb(120, 190, 120), negconvert::framecheck::Effect::Harms => egui::Color32::from_rgb(235, 190, 90), negconvert::framecheck::Effect::NoDifference => ui.visuals().text_color() };
+                            ui.colored_label(tone, egui::RichText::new(k.text()).size(12.0));
+                        }
+                        ui.checkbox(&mut s.keystone, tr!("Trapezium rechtzetten met het lichtveld", "Straighten the trapezium with the light field"))
+                            .on_hover_text(tr!("De randen van het venster in de opname van het licht lopen soms niet evenwijdig. Dat is de camera die niet haaks op de houder staat, of de opening van de houder zelf die niet exact rechthoekig is. Zet dit alleen aan als de rand van het filmbeeld op de scan net zo convergeert: anders maakt het het beeld scheef. De scan wordt één keer opnieuw bemonsterd, in dezelfde stap als de lenscorrectie, dus zonder extra tijd.", "The edges of the window in the recording of the light do not always run parallel. That is the camera not standing square to the holder, or the holder's opening itself not being an exact rectangle. Only turn this on if the edge of the film frame on the scan converges the same way: otherwise it makes the picture crooked. The scan is resampled once (in the pass of the lens correction, at no extra time)."));
+                    }
+                    if let Some(sh) = &flat_shown {
+                        match &sh.body {
+                            Ok(b) => {
+                                ui.label(&b.title);
+                                ui.label(egui::RichText::new(&b.verdict).strong());
+                                egui::CollapsingHeader::new(tr!("Meting van het licht (lichtafval, vervorming)", "Measurement of the light (falloff, distortion)")).id_salt("lichtveld-meting").show(ui, |ui| {
+                                    ui.label(egui::RichText::new(&b.report).size(12.0));
+                                    let w = ui.available_width().min(380.0);
+                                    ui.add(egui::Image::from_texture(egui::load::SizedTexture::new(b.tex.id(), egui::vec2(w, w * b.size[1] as f32 / b.size[0] as f32))));
+                                    ui.label(egui::RichText::new(tr!("Kaart: blauw = donkerder dan het midden, rood = lichter (tot 0,4 stop); grijs = niet verlicht (de houder).", "Map: blue = darker than the middle, red = lighter (up to 0.4 stop); grey = not lit (the holder).")).small().weak());
+                                });
+                            }
+                            Err(e) => { ui.colored_label(egui::Color32::from_rgb(220, 120, 80), e); }
+                        }
+                    }
+                    if !flat_note.is_empty() { ui.label(&flat_note); }
+                    ui.add_space(4.0);
+                    ui.label(tr!("Een nieuwe foto van het licht gebruiken:", "Use a new photo of the light:"));
+                    ui.horizontal(|ui| {
+                        ui.label(tr!("Naam", "Name"));
+                        ui.add(egui::TextEdit::singleline(&mut flat_new_name).hint_text(tr!("leeg = naam van de foto", "empty = name of the photo")).desired_width(150.0));
+                    });
+                    ui.horizontal(|ui| {
+                        if ui.add_enabled(!flat_busy, egui::Button::new(tr!("Nieuw lichtveld van een foto…", "New light field from a photo…"))).clicked() { want_flat_new = true; }
+                        if flat_busy { ui.spinner(); ui.label(tr!("foto lezen en meten…", "reading and measuring…")); }
+                    });
+                    if !flat_status.is_empty() { ui.label(&flat_status); }
+                    if s.flat.is_some() {
+                        if flat_delete_ask {
+                            ui.horizontal(|ui| {
+                                ui.label(tr!("Dit lichtveld voorgoed wissen?", "Delete this light field for good?"));
+                                if ui.button(tr!("Ja, wissen", "Yes, delete")).clicked() { want_flat_delete = true; flat_delete_ask = false; }
+                                if ui.button(tr!("Nee", "No")).clicked() { flat_delete_ask = false; }
+                            });
+                        } else if ui.small_button(tr!("Dit lichtveld wissen…", "Delete this light field…")).clicked() { flat_delete_ask = true; }
+                    }
+                    if (s.flat.clone(), s.keystone) != flat_before { flat_dirty = true; changed = true; }
+                    }
+                    if on_conv && section_header(ui, &mut sections, "meting", if digital { tr!("Meting", "Measuring") } else { tr!("Voor de conversie (meting)", "Before the conversion (measuring)") }) {
                     let mut border = s.border.unwrap_or(auto_border(true));
                     if slider_d(ui, tr!("Randmarge (%) (Border Buffer)", "Border buffer (%)"), &mut border, 0.0..=45.0, 10.0) { s.border = Some(border); changed = true; }
                     ui.checkbox(&mut show_measure, tr!("Toon het meetgebied in het voorbeeld", "Show the measured area in the preview"));
+                    if digital {
+                        ui.add_space(4.0);
+                        ui.label(tr!("Een digitale foto heeft geen filmbasis en hoeft niet per film gemeten te worden: de belichting komt uit de camera. Wat de camera als middengrijs mat, komt net onder zone V. Lichter of donkerder zet je met Belichting op het tabblad Adjust.", "A digital photo has no film base and need not be measured per film: the exposure comes from the camera. What the camera measured as middle grey comes out just under zone V. Lighter or darker is set with Exposure on the Adjust tab."));
+                    } else {
+                    changed |= ui.checkbox(&mut s.mono, tr!("Zwart-wit film: kanalen gelijktrekken op de filmbasis", "Black-and-white film: make the channels agree on the film base"))
+                        .on_hover_text(tr!("Zilver is grijs: na aftrek van de filmbasis laten rood, groen en blauw hetzelfde beeld zien. Gelijktrekken maakt het beeld ook in kleur zuiver neutraal (er hoeft geen kleurtemperatuur gekozen te worden) en rustiger (minder ruis van de sensor). Zet het uit voor kleurenfilm.", "Silver is grey: once the film base is taken away, red, green and blue show the same picture. Making them agree makes the picture exactly neutral in colour too (no colour temperature to choose) and quieter (less sensor noise). Turn it off for colour film."))
+                        .changed();
+                    changed |= ui.checkbox(&mut s.detail_middle, tr!("Helderheid voorstellen alleen uit delen met detail", "Propose the brightness from parts with detail only"))
+                        .on_hover_text(tr!("Bij het voorstel voor de helderheid van de hele film tellen vlakke delen (een heldere lucht, een muur, een zwarte achtergrond) dan niet mee, zoals de lucht al niet meetelt. Op tien negatieven verschoof het voorstel gemiddeld 0,02 D (een kwart stop), hooguit 0,06 D.", "When the brightness for the whole film is proposed, flat parts (a clear sky, a wall, a black background) then do not count, as the sky already does not. On ten negatives the proposal moved 0.02 D on average (a quarter of a stop), 0.06 D at most."))
+                        .changed();
                     ui.add_space(4.0);
                     ui.label(tr!("Filmbasis (blanke negatief, de zwartpunt)", "Film base (clear negative, the black point)"));
                     let show = |b: [f32; 3]| decimals(format!("{:.3} {:.3} {:.3}", b[0], b[1], b[2]));
@@ -3254,6 +3631,11 @@ impl eframe::App for App {
                         (None, None, Some(b)) => { ui.label(trf!("Gemeten in de blanke film rond dit negatief: {}", "Measured in the clear film around this negative: {}", show(b))); }
                         (None, None, None) if !measured => { ui.label(tr!("Nog niet gemeten: dat gebeurt zodra de uitsnede van dit negatief gemaakt is.", "Not measured yet: that happens as soon as the crop of this negative has been made.")); }
                         (None, None, None) => { ui.colored_label(egui::Color32::from_rgb(235, 190, 90), tr!("Geen blanke film gevonden: de zwartpunt komt uit het beeld zelf (het dunste 0,3 %) en is niet de filmbasis. Kies hem met de hand.", "No clear film found: the black point comes from the picture itself (the thinnest 0.3 %) and is not the film base. Pick it by hand.")); }
+                    }
+                    if let Some(c) = scan_check {
+                        ui.label(c.summary());
+                        let tone = if c.verdict() == negconvert::scancheck::Verdict::Good { egui::Color32::from_rgb(120, 190, 120) } else { egui::Color32::from_rgb(235, 190, 90) };
+                        ui.colored_label(tone, c.advice());
                     }
                     ui.horizontal(|ui| {
                         if ui.button(tr!("Kies filmbasis in de scan", "Pick the film base on the scan")).clicked() { want_pick = true; }
@@ -3295,9 +3677,10 @@ impl eframe::App for App {
                                     if ui.button(tr!("Verwerpen", "Discard")).clicked() { drop_grades = true; }
                                 });
                             }
-                            (None, None) => if ui.button(tr!("Hele film instellen: gradatie en helderheid", "Set the whole film: grade and brightness")).on_hover_text(tr!("Meet elk negatief en stelt voor: de gradatie die past bij zijn dichtheidsbereik (de regel van Ilford), en een Helderheid die de middentoon op middengrijs zet. Zwart (de filmbasis, of bij een plat negatief een stapje onder het dunste deel van het beeld) en wit (het dichtste deel) liggen daarna vast; de Helderheid verschuift alleen de tonen ertussen, de Belichting maakt alles lichter of donkerder. Alleen negatieven op Multigrade; een leeg negatief blijft zoals het is. Er verandert niets voordat je het voorstel overneemt.", "Measures every negative and proposes: the grade that suits its density range (Ilford's rule), and a Brightness that puts the middle tone at middle grey. Black (the film base, or for a flat negative a step below the thinnest part of the picture) and white (the densest part) are then fixed; Brightness moves only the tones between them, Exposure makes everything lighter or darker. Only negatives on Multigrade; a blank negative stays as it is. Nothing changes until you take the proposal.")).clicked() { want_grades = true; },
+                            (None, None) => if ui.button(tr!("Hele film instellen: gradatie en helderheid", "Set the whole film: grade and brightness")).on_hover_text(tr!("Meet elk negatief en stelt voor: de gradatie die past bij zijn dichtheidsbereik (de regel van Ilford), en een Helderheid die de middentoon op middengrijs zet (lichter maken tot hooguit +20, anders worden de schaduwen te ver opgetild). Zwart (de filmbasis, of bij een plat negatief een stapje onder het dunste deel van het beeld) en wit (het dichtste deel) liggen daarna vast; de Helderheid verschuift alleen de tonen ertussen, de Belichting maakt alles lichter of donkerder. Alleen negatieven op Multigrade; een leeg negatief blijft zoals het is. Er verandert niets voordat je het voorstel overneemt.", "Measures every negative and proposes: the grade that suits its density range (Ilford's rule), and a Brightness that puts the middle tone at middle grey (lightening by +20 at most, or the shadows are lifted too far). Black (the film base, or for a flat negative a step below the thinnest part of the picture) and white (the densest part) are then fixed; Brightness moves only the tones between them, Exposure makes everything lighter or darker. Only negatives on Multigrade; a blank negative stays as it is. Nothing changes until you take the proposal.")).clicked() { want_grades = true; },
                         }
                         if grade_progress.is_none() && grade_proposed.is_none() && n_old_grades > 0 && ui.button(trf!("Gradatie en helderheid van {n_old_grades} negatieven terugzetten", "Put back grade and brightness of {n_old_grades} negatives")).clicked() { undo_grades = true; }
+                    }
                     }
                     }
                     // just picked: the preview already shows it, so the choice whose it is stays in sight, folded section or not
@@ -3312,18 +3695,66 @@ impl eframe::App for App {
                             });
                         }
                     });
+                    if on_tone && digital && section_header(ui, &mut sections, "digitaal", tr!("Digitale foto: ontwikkeling, witbalans en filters", "Digital photo: development, white balance and filters")) {
+                        changed |= slider(ui, tr!("Ontwikkeling (− zachter, + harder)", "Development (− softer, + harder)"), &mut s.develop, -100.0..=100.0);
+                        ui.label(egui::RichText::new(tr!("Hoe hard het 'negatief' van deze foto is: naar rechts meer contrast, naar links vlakker. Het papier (Multigrade, gradatie) kies je hieronder, net als bij film.", "How hard the 'negative' of this photo is: to the right more contrast, to the left flatter. The paper (Multigrade, grade) is chosen below, as with film.")).small().weak());
+                        ui.add_space(8.0);
+                        ui.strong(tr!("Grijs maken uit", "Make the grey from"));
+                        egui::ComboBox::from_id_salt("grijs-uit").width(ui.available_width() - 20.0).selected_text(s.grey_from.label()).show_ui(ui, |ui| {
+                            for g in negconvert::GreyFrom::ALL { changed |= ui.selectable_value(&mut s.grey_from, g, g.label()).changed(); }
+                        });
+                        use negconvert::GreyFrom as G;
+                        ui.label(egui::RichText::new(match s.grey_from {
+                            G::Eye => tr!("Elke kleur wordt zo licht als het oog hem ziet: vooral groen, wat rood, weinig blauw. De gewone keuze.", "Every colour becomes as light as the eye sees it: mostly green, some red, little blue. The usual choice."),
+                            G::Pan => tr!("Rood, groen en blauw tellen even zwaar, ongeveer zoals zwart-witfilm kijkt. Ook de keuze met een echt geel of oranje filter voor de lens.", "Red, green and blue count alike, about the way black-and-white film looks. Also the choice with a real yellow or orange filter on the lens."),
+                            G::Red => tr!("Alleen de rode pixels van de Bayer-sensor (één op de vier). Voor een echt, sterk rood filter voor de lens. Witbalans en filterschuiven doen hier niets.", "Only the red pixels of the Bayer sensor (one in four). For a real, strong red filter on the lens. White balance and filter sliders do nothing here."),
+                            G::Green => tr!("Alleen de groene pixels van de Bayer-sensor (twee op de vier, de scherpste). Voor een echt groen filter. Witbalans en filterschuiven doen hier niets.", "Only the green pixels of the Bayer sensor (two in four, the sharpest). For a real green filter. White balance and filter sliders do nothing here."),
+                            G::Blue => tr!("Alleen de blauwe pixels van de Bayer-sensor (één op de vier). Voor een echt blauw filter, of de look van oude orthochromatische film. Witbalans en filterschuiven doen hier niets.", "Only the blue pixels of the Bayer sensor (one in four). For a real blue filter, or the look of old orthochromatic film. White balance and filter sliders do nothing here."),
+                        }).small().weak());
+                        let mixed = matches!(s.grey_from, G::Eye | G::Pan);
+                        let unknown = measured && as_shot.is_none();
+                        ui.add_enabled_ui(mixed && !unknown, |ui| {
+                            ui.add_space(8.0);
+                            ui.strong(tr!("Witbalans", "White balance"));
+                            if unknown { ui.label(tr!("Van deze camera kent het programma de kleuren niet goed genoeg: de witbalans blijft zoals de camera stond.", "The program does not know the colours of this camera well enough: the white balance stays as the camera was set.")); }
+                            use negconvert::WhiteBalance as W;
+                            let before = s.wb_mode;
+                            egui::ComboBox::from_id_salt("witbalans-foto").width(ui.available_width() - 20.0).selected_text(s.wb_mode.label()).show_ui(ui, |ui| {
+                                for w in W::ALL { changed |= ui.selectable_value(&mut s.wb_mode, w, w.label()).changed(); }
+                            });
+                            // setting it by hand starts from what the camera had
+                            if s.wb_mode == W::Custom && before == W::Camera { if let Some((k, t)) = as_shot { (s.wb_kelvin, s.wb_tint) = (k.round(), t.round()); } }
+                            if let Some((k, t)) = as_shot { ui.label(trf!("De camera stond op {:.0} K, tint {:.0}.", "The camera was set to {:.0} K, tint {:.0}.", k, t)); }
+                            if s.wb_mode == W::Custom {
+                                changed |= slider_d(ui, tr!("Kleurtemperatuur (K)", "Color temperature (K)"), &mut s.wb_kelvin, 2000.0..=15000.0, 5500.0);
+                                changed |= slider(ui, tr!("Tint (− groen, + magenta)", "Tint (− green, + magenta)"), &mut s.wb_tint, -150.0..=150.0);
+                            }
+                            if picking_white {
+                                ui.colored_label(ACCENT, tr!("Klik in de foto op iets dat grijs hoort te zijn: een stoep, beton, een grijze muur. Niet iets overbelichts.", "Click in the photo on something that should be grey: a pavement, concrete, a grey wall. Not something overexposed."));
+                                if ui.button(tr!("Niet meten", "Do not measure")).clicked() { want_white = Some(false); }
+                            } else if ui.button(tr!("Meet op iets grijs in de foto", "Measure on something grey in the photo")).clicked() { want_white = Some(true); }
+                        });
+                        ui.add_enabled_ui(mixed, |ui| {
+                            ui.add_space(8.0);
+                            ui.strong(tr!("Kleurfilter", "Color filter"));
+                            ui.label(egui::RichText::new(tr!("Wat naar de kleur van het filter neigt wordt lichter, het tegenovergestelde donkerder. Grijs blijft grijs.", "What leans to the colour of the filter gets lighter, the opposite darker. Grey stays grey.")).small().weak());
+                            ui.horizontal_wrapped(|ui| {
+                                for (name, f) in [(tr!("Geen", "None"), [0.0, 0.0, 0.0]), (tr!("Geel", "Yellow"), [0.0, 0.0, -60.0]), (tr!("Oranje", "Orange"), [55.0, 0.0, -75.0]), (tr!("Rood", "Red"), [100.0, 0.0, -60.0]), (tr!("Groen", "Green"), [0.0, -70.0, 0.0]), (tr!("Blauw", "Blue"), [0.0, 0.0, 80.0])] {
+                                    if ui.selectable_label(s.filter == f, name).clicked() && s.filter != f { s.filter = f; changed = true; }
+                                }
+                            });
+                            changed |= slider(ui, tr!("Cyaan (−) / rood (+)", "Cyan (−) / red (+)"), &mut s.filter[0], -100.0..=100.0);
+                            changed |= slider(ui, tr!("Groen (−) / magenta (+)", "Green (−) / magenta (+)"), &mut s.filter[1], -100.0..=100.0);
+                            changed |= slider(ui, tr!("Geel (−) / blauw (+)", "Yellow (−) / blue (+)"), &mut s.filter[2], -100.0..=100.0);
+                        });
+                    }
                     if on_tone && section_header(ui, &mut sections, "toon", tr!("Toon en licht", "Tone and light")) {
                     ui.label(tr!("Tooncurve (Tone Profile)", "Tone curve (Tone Profile)"));
-                    // colour has no Multigrade paper and no start of its own: both mean "as the preset". Grey without a profile (saved
-                    // before Multigrade was the start) is Linear + Gamma
-                    let as_preset = !s.gray && matches!(s.tone.as_deref(), None | Some(negconvert::DEFAULT_TONE));
-                    let current = if as_preset { tr!("Volgens preset", "As the preset").to_string() } else { tone_title(s.tone.as_deref().unwrap_or("linear_gamma")) };
+                    // without a profile (saved before Multigrade was the start) it is Linear + Gamma
+                    let current = tone_title(s.tone.as_deref().unwrap_or("linear_gamma"));
                     egui::ComboBox::from_id_salt("tooncurve").width(ui.available_width() - 20.0).selected_text(current).show_ui(ui, |ui| {
-                        if !s.gray && ui.selectable_label(as_preset, tr!("Volgens preset", "As the preset")).clicked() { s.tone = Settings::default().tone; changed = true; }
                         let mut family = "";
                         for n in &tones {
-                            // multigrade is black and white paper
-                            if *n == "multigrade" && !s.gray { continue; }
                             let fam = n.split('_').next().unwrap_or("");
                             if fam != family {
                                 family = fam;
@@ -3338,6 +3769,8 @@ impl eframe::App for App {
                     ui.scope(|ui| {
                         if negconvert::paper_grade_of(s).is_some() {
                             changed |= grade_slider(ui, tr!("Gradatie (00 = zacht, 5 = hard)", "Grade (00 = soft, 5 = hard)"), &mut s.grade);
+                            changed |= slider_d(ui, tr!("Zachte aanloop in de lichten (0 = zoals voorheen)", "Soft toe in the highlights (0 = as before)"), &mut s.paper_soft, 0.0..=1.0, 0.0);
+                            ui.label(tr!("Echt papier loopt langzamer op uit papierwit dan het diept in het zwart. Meer geeft zachtere lichten. Zonder zwart en wit vast worden ook de schaduwen dieper en blijft de middentoon ongeveer staan; met zwart en wit vast wordt de middentoon iets lichter.", "Real paper climbs from paper white more slowly than it closes into the black. More gives gentler highlights. Without black and white fixed the shadows get deeper too and the middle tone stays about where it is; with black and white fixed the middle tone gets a little lighter."));
                             match density_range {
                                 Some(range) if range > 0.0 => { ui.label(trf!("Dichtheidsbereik van dit negatief: {}. Volgens de Ilford-regel past gradatie {}.", "Density range of this negative: {}. By Ilford's rule grade {} fits.", decimals(format!("{range:.2}")), grade_name(advised_grade(range)))); }
                                 Some(_) => { ui.label(tr!("Leeg negatief (geen beeld): het wordt afgedrukt als een gewoon negatief van deze film, dus zwart, zoals de filmrand.", "Blank negative (no picture): it is printed as a normal negative of this film, so black, like the film edge.")); }
@@ -3362,7 +3795,7 @@ impl eframe::App for App {
                     changed |= slider(ui, tr!("Witclip: lichten herstellen (+) of meer afknippen (−)", "White clip: recover highlights (+) or clip more (−)"), &mut s.white_clip, -5.0..=5.0);
                     changed |= slider(ui, tr!("Zwartclip: donkerste tonen oplichten (+) of meer afknippen (−)", "Black clip: lift the darkest tones (+) or clip more (−)"), &mut s.black_clip, -5.0..=5.0);
                     changed |= slider_d(ui, tr!("Zwartniveau voor de printer (donkerste waarde, 0-255)", "Black level for the printer (darkest value, 0-255)"), &mut s.black_level, 0.0..=40.0, negconvert::DEFAULT_BLACK_LEVEL);
-                    egui::CollapsingHeader::new(tr!("Meer toon-instellingen", "More tone settings")).id_salt(("meer", s.gray)).default_open(!s.gray).show(ui, |ui| {
+                    egui::CollapsingHeader::new(tr!("Meer toon-instellingen", "More tone settings")).id_salt("meer").default_open(false).show(ui, |ui| {
                             changed |= slider(ui, tr!("Lichten (Lights)", "Lights"), &mut s.lights, -50.0..=50.0);
                             changed |= slider(ui, tr!("Witten (Whites)", "Whites"), &mut s.whites, -50.0..=50.0);
                             changed |= slider(ui, tr!("Zwarten (Blacks)", "Blacks"), &mut s.blacks, -50.0..=50.0);
@@ -3391,32 +3824,6 @@ impl eframe::App for App {
                     changed |= slider_d(ui, tr!("Detail (laag = geen halo's langs harde randen)", "Detail (low = no halos along hard edges)"), &mut s.sharpen_detail, 0.0..=100.0, 25.0);
                     changed |= slider_d(ui, tr!("Masker (vlakke delen en korrel sparen)", "Masking (spare flat areas and grain)"), &mut s.sharpen_masking, 0.0..=100.0, 0.0);
                     }
-                    // the colour settings of a negative in colour (its preset and the choice grey or colour are on the tab Film)
-                    if on_tone && !s.gray && section_header(ui, &mut sections, "kleur", tr!("Kleur", "Color")) {
-                    ui.scope(|ui| {
-                        egui::ComboBox::from_label(tr!("Witbalans", "White balance")).selected_text(pretty(&s.wb)).show_ui(ui, |ui| {
-                            for n in &wbs { changed |= ui.selectable_value(&mut s.wb, n.to_string(), pretty(n)).changed(); }
-                        });
-                        changed |= ui.checkbox(&mut s.auto_neutral, tr!("Auto-neutraal (kleuren in balans)", "Auto neutral (balance the colors)")).changed();
-                        changed |= slider(ui, tr!("Temp", "Temp"), &mut s.temp, -50.0..=50.0);
-                        changed |= slider(ui, tr!("Tint", "Tint"), &mut s.tint, -50.0..=50.0);
-                        let mut presat = s.presat.unwrap_or(3.0);
-                        if slider(ui, tr!("Voor-verzadiging (Pre-Saturation, 1 laag - 5 hoog)", "Pre-saturation (1 low - 5 high)"), &mut presat, 1.0..=5.0) { s.presat = Some(presat); changed = true; }
-                        changed |= slider(ui, tr!("Verzadiging", "Saturation"), &mut s.saturation, -50.0..=50.0);
-                        egui::ComboBox::from_label(tr!("Kleurmodel", "Color model")).selected_text(s.look.as_deref().map(pretty).unwrap_or_else(|| tr!("volgens preset", "as the preset").into())).show_ui(ui, |ui| {
-                            if ui.selectable_label(s.look.is_none(), tr!("volgens preset", "as the preset")).clicked() { s.look = None; changed = true; }
-                            for n in &looks { if ui.selectable_label(s.look.as_deref() == Some(n), pretty(n)).clicked() { s.look = Some(n.to_string()); changed = true; } }
-                        });
-                        for (name, rgb, range) in [("Mids", &mut s.mids, None), ("Highs", &mut s.highs, Some(&mut s.highs_range)), ("Shadows", &mut s.lows, Some(&mut s.lows_range))] {
-                            egui::CollapsingHeader::new(trf!("Kleurbalans {name}", "Color balance {name}")).default_open(false).show(ui, |ui| {
-                                changed |= slider(ui, tr!("Rood / cyaan", "Red / cyan"), &mut rgb[0], -50.0..=50.0);
-                                changed |= slider(ui, tr!("Groen / magenta", "Green / magenta"), &mut rgb[1], -50.0..=50.0);
-                                changed |= slider(ui, tr!("Blauw / geel", "Blue / yellow"), &mut rgb[2], -50.0..=50.0);
-                                if let Some(r) = range { changed |= slider_d(ui, tr!("Bereik", "Range"), r, 0.0..=100.0, 30.0); }
-                            });
-                        }
-                    });
-                    }
                     // back to the beginning: this picture, or the whole film (asked first, and it can be undone)
                     if on_frame || on_conv {
                         ui.add_space(8.0);
@@ -3443,7 +3850,33 @@ impl eframe::App for App {
 
                     }
                 }
+                if let Some(on) = want_white { self.pick_white = on; if on { new_view = Some(View::Result); } }
                 self.lens_filter = lens_filter;
+                self.flat_new_name = flat_new_name;
+                self.flat_delete_ask = flat_delete_ask;
+                if flat_dirty {
+                    // one light field for the whole film, like the lens: the choice goes to every negative of the folder
+                    let cur = self.settings_of().map(|s| s.flat.clone());
+                    if let Some(flat) = cur { for p in self.files.clone() { self.settings.entry(p).or_default().flat = flat.clone(); } }
+                    self.flat_status.clear();
+                    self.last_prefetch = None;
+                }
+                if want_flat_delete {
+                    if let Some(name) = self.settings_of().and_then(|s| s.flat.clone()) {
+                        match negconvert::flatfield::delete(&name) {
+                            Ok(()) => {
+                                for st in self.settings.values_mut() { if st.flat.as_deref() == Some(name.as_str()) { st.flat = None; } }
+                                self.flat_names = negconvert::flatfield::names();
+                                self.flat_shown = None;
+                                self.flat_status = trf!("Lichtveld '{name}' gewist.", "Light field '{name}' deleted.");
+                                self.last_prefetch = None;
+                                changed = true;
+                            }
+                            Err(e) => self.flat_status = e,
+                        }
+                    }
+                }
+                if want_flat_new { let c = ui.ctx().clone(); self.start_flat_new(&c); }
                 if want_lens_list && self.lens_list.is_none() { self.lens_list = Some(Arc::new(lens_names())); }
                 if lens_dirty {
                     // one scanning lens for the whole film: the lens settings go to every negative of the folder
@@ -3521,7 +3954,7 @@ impl eframe::App for App {
                 ui.separator();
                 self.export_options(ui);
                 ui.add_space(4.0);
-                if ui.add_enabled(self.batch.is_none(), egui::Button::new(tr!("Dit negatief omzetten", "Convert this negative"))).clicked() {
+                if ui.add_enabled(self.batch.is_none(), egui::Button::new(if digital { tr!("Deze foto omzetten", "Convert this photo") } else { tr!("Dit negatief omzetten", "Convert this negative") })).clicked() {
                     if self.any_output() { run_one = true; } else { self.export_dialog = Some(true); }
                 }
                 if let Some(p) = self.current().cloned() {
@@ -3535,9 +3968,14 @@ impl eframe::App for App {
                 ui.add_space(8.0);
                 let total = self.files.len();
                 let chosen = chosen_for_export(&self.files, &self.export_skip).len();
-                let label = if chosen == total { tr!("Hele film omzetten", "Convert whole film").to_string() } else { trf!("{chosen} van de {total} negatieven omzetten", "Convert {chosen} of the {total} negatives") };
+                let label = match (chosen == total, digital) {
+                    (true, false) => tr!("Hele film omzetten", "Convert whole film").to_string(),
+                    (true, true) => tr!("Alle foto's omzetten", "Convert all photos").to_string(),
+                    (false, false) => trf!("{chosen} van de {total} negatieven omzetten", "Convert {chosen} of the {total} negatives"),
+                    (false, true) => trf!("{chosen} van de {total} foto's omzetten", "Convert {chosen} of the {total} photos"),
+                };
                 if ui.add_enabled(self.batch.is_none() && chosen > 0, egui::Button::new(label)).clicked() { self.export_dialog = Some(false); }
-                if section_header(ui, &mut sections, "export_kies", tr!("Negatieven kiezen voor het omzetten", "Choose the negatives to convert")) {
+                if section_header(ui, &mut sections, "export_kies", if digital { tr!("Foto's kiezen voor het omzetten en het contactvel", "Choose the photos to convert and for the contact sheet") } else { tr!("Negatieven kiezen voor het omzetten en het contactvel", "Choose the negatives to convert and for the contact sheet") }) {
                     ui.horizontal(|ui| {
                         if ui.small_button(tr!("Alles", "All")).clicked() { self.export_skip.clear(); }
                         if ui.small_button(tr!("Niets", "None")).clicked() { self.export_skip = self.files.iter().cloned().collect(); }
@@ -3552,6 +3990,7 @@ impl eframe::App for App {
                         }
                     });
                 }
+                if section_header(ui, &mut sections, "contactvel", tr!("Contactvel om te printen", "Contact sheet to print")) { self.sheet_options(ui); }
                 }
                 if sections != self.sections { self.sections = sections; save_sections(&self.sections); }
             });
@@ -3644,7 +4083,7 @@ fn main() -> eframe::Result {
     let start = std::env::args().nth(1).map(PathBuf::from).filter(|p| Path::new(p).is_dir());
     negconvert::set_language(negconvert::load_language());
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title("negconvert").with_inner_size([1500.0, 950.0]).with_app_id("negconvert")
+        viewport: egui::ViewportBuilder::default().with_title("BWConvert").with_inner_size([1500.0, 950.0]).with_app_id("negconvert")
             .with_icon(egui::IconData { rgba: ICON_RGBA.to_vec(), width: 256, height: 256 }),
         ..Default::default()
     };
@@ -3782,19 +4221,6 @@ mod tests {
         back_up_film_files(&dir);
         assert_eq!(std::fs::read(dir.join("negconvert-instellingen-voor-wissen.json")).expect("copy"), b"tweede");
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn the_preset_and_grey_or_colour_are_chosen_for_the_whole_film() {
-        let files = [PathBuf::from("a.dng"), PathBuf::from("b.dng")];
-        let worked = Settings { exposure: 0.4, tone: None, ..Settings::default() };
-        let mut settings = std::collections::HashMap::from([(files[0].clone(), worked.clone())]);
-        let preset = negconvert::preset_names().into_iter().find(|p| *p != Settings::default().preset).expect("another preset").to_string();
-        set_look_for_film(&mut settings, &files, &preset, false);
-        assert!(files.iter().all(|f| !settings[f].gray && settings[f].preset == preset));
-        assert_eq!(settings[&files[0]], Settings { preset: preset.clone(), gray: false, ..worked }, "the rest of a negative stays as it was");
-        set_look_for_film(&mut settings, &files, &Settings::default().preset, true);
-        assert!(files.iter().all(|f| settings[f].gray));
     }
 
     #[test]

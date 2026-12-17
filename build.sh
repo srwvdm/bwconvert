@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds negconvert (command) and negconvert-gui (window).
+# Builds BWConvert: bwconvert (command) and bwconvert-gui (window). The cargo packages are still called negconvert and negconvert-gui.
 #
 # negconvert is built inside a LightCraft workspace (https://github.com/storytold/lightcraft), as two extra apps next to LightCraft's
 # own crates: apps/negconvert and apps/negconvert-gui. The folder ./lightcraft in this repository holds the 13 LightCraft crates that
@@ -40,7 +40,7 @@ fi
 [ -f "$LC/Cargo.toml" ] || { echo "$LC is not a LightCraft workspace (no Cargo.toml)" >&2; exit 1; }
 
 APPS="$LC/apps"
-SOURCES="lib.rs lang.rs paper.rs dust.rs dustclass.rs dustmodel.json sky.rs dodge.rs zones.rs lens.rs copy.rs detail.rs effects.rs recovery.rs main.rs"
+SOURCES="lib.rs digitaal.rs contactvel.rs contactvel-letter.ttf lang.rs flatfield.rs mono.rs scancheck.rs framecheck.rs fieldfit.rs icc.rs paper.rs dust.rs dustclass.rs dustmodel.json sky.rs dodge.rs zones.rs lens.rs copy.rs detail.rs effects.rs recovery.rs main.rs"
 mkdir -p "$APPS/negconvert/src" "$APPS/negconvert/examples" "$APPS/negconvert/testdata" "$APPS/negconvert-gui/src" "$APPS/negconvert-gui/help"
 for f in $SOURCES; do cp "$HERE/$f" "$APPS/negconvert/src/$f"; done
 cp "$HERE/Cargo.toml" "$APPS/negconvert/Cargo.toml"
@@ -57,5 +57,5 @@ cd "$LC"
 if [ "$TEST" = 1 ]; then cargo test --release -p negconvert -p negconvert-gui; fi
 cargo build --release -p negconvert -p negconvert-gui
 echo
-echo "built: $LC/target/release/negconvert and $LC/target/release/negconvert-gui"
-echo "install, for example:  cp $LC/target/release/negconvert $LC/target/release/negconvert-gui ~/.local/bin/"
+echo "built: $LC/target/release/bwconvert and $LC/target/release/bwconvert-gui"
+echo "install, for example:  cp $LC/target/release/bwconvert $LC/target/release/bwconvert-gui ~/.local/bin/"

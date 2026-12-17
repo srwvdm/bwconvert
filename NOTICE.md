@@ -17,6 +17,8 @@ LightCraft is partly included (the folder `lightcraft/`, see below); the rest is
 - **egui / eframe**: LightCraft's workspace pins the whole egui family to its own fork, https://github.com/storytold/egui (commit `6d518fc799681571963842f95b55a6b68431b15a`), through `[patch.crates-io]` in `lightcraft/Cargo.toml`. Cargo fetches it; MIT OR Apache-2.0 like upstream egui.
 - **craft-libs** (`craft-psd`, the PSD writer), https://github.com/storytold/craft-libs, MIT OR Apache-2.0, at the revision that LightCraft's `Cargo.lock` pins.
 - **rfd**, **serde**, **serde_json**, **jpeg-encoder**, **zune-jpeg** and the other Rust crates in the dependency tree: from crates.io, under their own licences.
+- **Exiv2** (https://exiv2.org) through **gexiv2**, both GPL-2.0-or-later: loaded at run time if the computer has them, to read lens and exposure from the makers' own notes in a raw. Optional, not distributed here and not linked at build time.
+- **Camera colour matrices** (`MATRICES` in `digitaal.rs`, ten cameras): the XYZ-to-camera matrices that Adobe publishes in its DNG converter. Checked against DNGs that Adobe's converter made of the author's own photos; where there was no such DNG taken from the camera definitions of rawler (https://github.com/dnglab/dnglab, LGPL-2.1), as used by RapidRAW. darktable uses the same matrices. No code of these programs is used.
 - **lensfun** lens profiles: read at run time from the files LightCraft uses (or `NEGCONVERT_LENSFUN_DIR`). Not distributed here; the lensfun database has its own licence (CC BY-SA 3.0).
 
 ## Re-implemented here, after LightCraft
@@ -33,6 +35,8 @@ Some files follow the algorithms of LightCraft, with the same maths, written aga
 
 - The **Multigrade paper model** (`paper.rs`) uses the numbers published in Ilford's technical data sheet for MULTIGRADE IV RC (the ISO R range per grade, and the exposure ranges that fit them) and the definition of the range R in ISO 6846. The code is the author's.
 - **Zones** (`zones.rs`): the zone system of Ansel Adams and Fred Archer, as a way of reading tones. The code is the author's.
+- **Light field / flat field** (`flatfield.rs`): written for negconvert from the general principle (a photo of the light alone, smoothed, gives a gain map; the scan is multiplied with it). The measurement of the falloff, the window geometry, the optional keystone correction (a projective map about the middle of the window, worked out from the edge angles) and the file format are the author's own. NegPy (GPL-3.0) has a flat-field feature, which was looked at for the idea only; none of its code, structure or constants is used.
+- **Channel equalising** (`mono.rs`), **scan check** (`scancheck.rs`) and the **colour profile in the files** (`icc.rs`): written for negconvert. The channel ratios are estimated from the picture itself; the scan check compares the film base with the sensor's full scale; the ICC profiles (version 2.1, a matrix/curve profile for sRGB and a grey one on the same curve) are made from the specification, with the sRGB primaries of IEC 61966-2-1 adapted to D50. NegPy's documentation was read for ideas about what improves a picture (no code, structure or constants of it is used). The Valoi easy120 was looked at from its public product pages only, for the advice about light fields.
 - **Sky finder** (`sky.rs`), **Burn & Dodge** (`dodge.rs`), **copying** (`copy.rs`), **detail** (`detail.rs`), **highlight and shadow recovery** (`recovery.rs`), **lens use** (`lens.rs`), the retouch tools, the export, the help pages and the windows are written for negconvert.
 - The **dust model** (`dustmodel.json`, used by `dustclass.rs`) is a forest of decision trees that the author trained with scikit-learn (`tools/stof-test`) on candidate spots judged by eye on the author's own scans. The file holds numbers only: no pictures and no weights from anyone else's model. `testdata/dustmodel_fixture.*` holds four patches and the scores the Python program gave them, to test that the Rust version agrees.
 - The **icon** (`icon/`) is drawn by the author's script `icon/make_icon.py`, after a photograph of a Nikon F2 Photomic.
@@ -53,3 +57,8 @@ These were read or compared for ideas only. No code, data, curves or model weigh
 Ilford and Multigrade are trademarks of HARMAN technology Limited. Nikon, Nikkor and Photomic are trademarks of Nikon Corporation.
 Photoshop and PSD are Adobe's. LightCraft and ArtCraft belong to the ArtCraft Team. Negative Lab Pro, NegaDoctor, NegPy,
 Spotless-Film and darktable are named for comparison. negconvert is not affiliated with or endorsed by any of them.
+
+## Inter
+
+The text on a contact sheet is set in Inter (`contactvel-letter.ttf`), by The Inter Project Authors, under the SIL Open Font License 1.1
+(https://github.com/rsms/inter).

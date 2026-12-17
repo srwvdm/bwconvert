@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>negconvert help: Burn &amp; Dodge</title>
+<title>BWConvert help: Burn &amp; Dodge</title>
 <link rel="stylesheet" href="../stijl.css">
 </head>
 <body>
-<header class="top"><div class="in"><a class="site" href="index.html">negconvert help</a><nav><a href="index.html">Start</a><a href="../nl/burn-dodge.html">Nederlands</a></nav></div></header>
+<header class="top"><div class="in"><a class="site" href="index.html">BWConvert help</a><nav><a href="index.html">Start</a><a href="../nl/burn-dodge.html">Nederlands</a></nav></div></header>
 <main>
 <h1>Burn &amp; Dodge</h1>
 <p class="lead">As in the darkroom you make a part of the picture darker (burn) or lighter (dodge). You make a selection and say what should happen to it. It happens as the last step, after all other corrections.</p>
@@ -30,12 +30,12 @@
 <li><strong>Lighter/darker in stops</strong>: a stop is a stop; the light is added in linear light.</li>
 <li><strong>Contrast (paper grade)</strong>: the contrast turns round the average tone of the selection.</li>
 <li><strong>Light before the tone curve (keeps detail in highlights)</strong> (on by default for a sky selection): the light goes to the negative, as under an enlarger. A bright sky that exposure, brightness or contrast clipped still has clouds in the scan; with the light before the curve they come back.</li>
-<li><strong>Zones in this selection</strong>: the same eleven zone sliders as on <a href="light.html">Light</a>, but only inside the selection, with a feather of their own. That way, in a piece of sky you can lower the zones of the rest of the sky and leave the zones of the clouds at 0.</li>
+<li><strong>Zones in this selection</strong>: the same eleven zone sliders as on <a href="light.html">Adjust</a>, but only inside the selection, with a feather of their own. That way, in a piece of sky you can lower the zones of the rest of the sky and leave the zones of the clouds at 0.</li>
 </ul>
 <h2>Kept and exported</h2>
 <p>The selections are kept per negative in <code>negconvert-instellingen.json</code>; nothing in the RAW file or the PSD is changed afterwards. Without selections the output is unchanged. In a layered PSD every selection gets a layer <strong>Burn &amp; Dodge: name (stops, contrast)</strong> with the selection as layer mask (<a href="export.html">Export</a>).</p>
 <div class="pager"><a href="retouch.html">&larr; Retouch</a><a href="copy.html">Copy &rarr;</a></div>
 </main>
-<footer class="bot"><div class="in">negconvert: this help belongs to the version of the program you opened it from.</div></footer>
+<footer class="bot"><div class="in">BWConvert: this help belongs to the version of the program you opened it from.</div></footer>
 </body>
 </html>

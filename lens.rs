@@ -4,7 +4,7 @@
 //! files the user already has for LightCraft), found for the lens named in the scan's own file, or chosen by hand.
 use crate::Scan;
 use lightcraft_develop::{DevelopSettings, EmbeddedLens};
-use lightcraft_geom::Point;
+use lightcraft_geom::{Homography, Point};
 use lightcraft_lensdb::{LensDb, Shot};
 use lightcraft_pipeline::optics::{Warp, estimate_lateral_ca};
 use lightcraft_raster::Rgb32f;
@@ -20,6 +20,9 @@ pub struct LensOptions {
     pub lens: Option<String>,
     /// Remove lateral colour fringing (estimated from the picture).
     pub ca: bool,
+    /// A perspective that makes the scan straight (the camera was not square to the holder), in the coordinates of [`Warp`]: from the
+    /// scan to the corrected picture. Done in the same pass as the lens, so the scan is resampled once.
+    pub persp: Option<Homography>,
 }
 
 /// Where lens profile files are looked for: `NEGCONVERT_LENSFUN_DIR`, the folder LightCraft keeps its downloaded
@@ -166,7 +169,7 @@ pub fn apply(scan: &mut Scan, o: &LensOptions) -> String { apply_with_grid(scan,
 
 /// [`apply`] with the warp calculated exactly every `grid` pixels (1 = for every pixel).
 pub fn apply_with_grid(scan: &mut Scan, o: &LensOptions, grid: usize) -> String {
-    if !o.on && !o.ca { return String::new(); }
+    if !o.on && !o.ca && o.persp.is_none() { return String::new(); }
     let (w, h) = (scan.w, scan.h);
     let mut s = DevelopSettings::default();
     s.optics.lens_profile = o.on;
@@ -186,6 +189,9 @@ pub fn apply_with_grid(scan: &mut Scan, o: &LensOptions, grid: usize) -> String 
         if !note.is_empty() { note += "; "; }
         note += &trf!("kleurfout verwijderd (rood {:+.3} %, blauw {:+.3} %)", "color fringing removed (red {:+.3} %, blue {:+.3} %)", a[0] * 100.0, a[1] * 100.0);
     }
+    if let Some(p) = o.persp.filter(|p| *p != Homography::IDENTITY) {
+        if let Some(inv) = p.inverse() { (warp.persp, warp.persp_inv) = (p, inv); }
+    }
     if warp.is_identity() { return note; }
     // The brightening of vignetting is not done here but when the picture is cut out: it would make the corners and the
     // holder's edge brighter and upset the search for the frame, which is done on the scan as it is.
@@ -204,8 +210,8 @@ pub fn resample(src: &[[f32; 3]], w: usize, h: usize, warp: &Warp, grid: usize) 
     let nodes = |gy: usize| -> Vec<[[f32; 2]; 3]> {
         (0..gw).map(|gx| {
             let p = Point::new((gx * grid) as f64 + 0.5, (gy * grid) as f64 + 0.5);
-            let g = warp.corrected_to_source(p, 1);
-            let at = |c: usize| if c == 1 || !per_channel { g } else { warp.corrected_to_source(p, c) };
+            let g = warp.to_source(p, 1);
+            let at = |c: usize| if c == 1 || !per_channel { g } else { warp.to_source(p, c) };
             [0, 1, 2].map(|c| { let q = at(c); [q.x as f32, q.y as f32] })
         }).collect()
     };

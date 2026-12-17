@@ -135,22 +135,38 @@ pub fn density(px: [f32; 3]) -> f32 {
 /// The densities of a negative that its print is made from: the thinnest and the densest part of the picture (the usual 0.3 % left
 /// out at either end), and the same ends with what Witclip and Zwartclip below 0 cut off more.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Densities { pub thin: f32, pub dense: f32, pub thin_clip: f32, pub dense_clip: f32 }
+pub struct Densities { pub thin: f32, pub dense: f32, pub thin_clip: f32, pub dense_clip: f32, /** A density and the value it prints at whatever the grade (the middle grey of a digital photo); None: the print is exposed for the middle of the range. */ pub anchor: Option<(f32, f32)> }
 
 impl Densities {
     /// A negative with this density range and nothing more cut off.
-    pub fn of_range(range: f32) -> Densities { Densities { thin: 0.0, dense: range, thin_clip: 0.0, dense_clip: range } }
+    pub fn of_range(range: f32) -> Densities { Densities { thin: 0.0, dense: range, thin_clip: 0.0, dense_clip: range, anchor: None } }
     pub fn range(&self) -> f32 { (self.dense - self.thin).max(0.0) }
     pub fn middle(&self) -> f32 { 0.5 * (self.thin + self.dense) }
 }
 
-fn logit(f: f32) -> f32 { (f / (1.0 - f)).ln() }
+
+/// How far the toe of the paper (the way up from paper white) can be made longer and softer, as the exponent below: with `soft` 1 the curve is
+/// `D_MAX * (1 + e^-x)^-0.6`, which rises like `e^(0.6 x)` from paper white and still closes like `e^-x` against black.
+pub const MAX_SOFT: f32 = 0.4;
+
+/// The exponent of the paper's curve for a softness of the toe `soft` (0..1): 1 is the symmetric logistic curve, below 1 the way up from
+/// paper white is longer and gentler than the way into the black, as it is on a real paper.
+fn curve_exponent(soft: f32) -> f32 { 1.0 - MAX_SOFT * if soft.is_finite() { soft.clamp(0.0, 1.0) } else { 0.0 } }
+
+/// The place on the curve `D_MAX * (1 + e^-x)^-nu` where the print density is the share `f` of [`D_MAX`]: the way back from the curve.
+/// For `nu` 1 this is the logit.
+fn place_of(f: f32, nu: f32) -> f32 { -(f.powf(-1.0 / nu) - 1.0).ln() }
 
 /// The print density on paper of ISO range `r` for a log exposure `h`, counted from the exposure that gives [`ANCHOR_DENSITY`].
-pub fn print_density(h: f32, r: f32) -> f32 {
-    let (low, high, anchor) = (logit(0.04 / D_MAX), logit(0.9), logit(ANCHOR_DENSITY / D_MAX));
+pub fn print_density(h: f32, r: f32) -> f32 { print_density_soft(h, r, 0.0) }
+
+/// [`print_density`] for paper with a softer toe (see [`curve_exponent`]). The curve is stretched so that the range R and the anchor are the
+/// same as without it: the grades stay the grades, only the shape of the ends changes.
+pub fn print_density_soft(h: f32, r: f32, soft: f32) -> f32 {
+    let nu = curve_exponent(soft);
+    let (low, high, anchor) = (place_of(0.04 / D_MAX, nu), place_of(0.9, nu), place_of(ANCHOR_DENSITY / D_MAX, nu));
     let width = r / 100.0 / (high - low);
-    D_MAX / (1.0 + (-(h / width + anchor)).exp())
+    D_MAX * (1.0 + (-(h / width + anchor)).exp()).powf(-nu)
 }
 
 /// The value of the picture (0 black to 1 white, as displayed) for a print density: paper white is 1, the deepest black 0.
@@ -161,11 +177,12 @@ pub fn print_value(density: f32) -> f32 {
 
 /// The log exposure (as [`print_density`] counts it) at which paper of ISO range `r` gives the picture value `value` (between 0
 /// and 1): the way back from [`print_value`] and [`print_density`].
-fn exposure_for(value: f32, r: f32) -> f32 {
+pub(crate) fn exposure_for(value: f32, r: f32, soft: f32) -> f32 {
+    let nu = curve_exponent(soft);
     let black = 10f32.powf(-D_MAX);
     let density = (-(srgb_decode(value) * (1.0 - black) + black).log10()).clamp(1e-4, D_MAX - 1e-4);
-    let (low, high, anchor) = (logit(0.04 / D_MAX), logit(0.9), logit(ANCHOR_DENSITY / D_MAX));
-    (logit(density / D_MAX) - anchor) * r / 100.0 / (high - low)
+    let (low, high, anchor) = (place_of(0.04 / D_MAX, nu), place_of(0.9, nu), place_of(ANCHOR_DENSITY / D_MAX, nu));
+    (place_of(density / D_MAX, nu) - anchor) * r / 100.0 / (high - low)
 }
 
 /// Witclip above 0: from `knee` on, the densities are pressed together, so that the densest part of the negative (`knee + span`)
@@ -218,17 +235,29 @@ impl Print {
     /// `d.thin` (the film base) prints as black and `d.dense` as white, whatever the grade (the paper is stretched a little to reach
     /// them); exposure and Witclip above 0 still move the print against them, Brightness curves the tones in between.
     pub fn new(grade: f32, d: &Densities, white_clip: f32, black_clip: f32, params: &Params, film: [f32; 3], pin: bool) -> Print {
-        Print::with_steps(grade, d, white_clip, black_clip, params, film, pin, STEPS)
+        Print::new_soft(grade, d, white_clip, black_clip, params, film, pin, 0.0)
+    }
+
+    /// [`Print::new`] on paper whose toe is `soft` (0..1) softer: the way up from paper white is longer and gentler (see [`curve_exponent`]).
+    #[allow(clippy::too_many_arguments)]
+    pub fn new_soft(grade: f32, d: &Densities, white_clip: f32, black_clip: f32, params: &Params, film: [f32; 3], pin: bool, soft: f32) -> Print {
+        Print::with_steps_soft(grade, d, white_clip, black_clip, params, film, pin, STEPS, soft)
     }
 
     /// [`Print::new`] with a table of `steps` steps (the conversion uses [`STEPS`]; a graph needs far fewer, and is made much sooner).
     pub fn with_steps(grade: f32, d: &Densities, white_clip: f32, black_clip: f32, params: &Params, film: [f32; 3], pin: bool, steps: usize) -> Print {
+        Print::with_steps_soft(grade, d, white_clip, black_clip, params, film, pin, steps, 0.0)
+    }
+
+    /// [`Print::with_steps`] on paper with a softer toe (see [`Print::new_soft`]).
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_steps_soft(grade: f32, d: &Densities, white_clip: f32, black_clip: f32, params: &Params, film: [f32; 3], pin: bool, steps: usize, soft: f32) -> Print {
         let steps = steps.max(100);
         let r = iso_range(grade);
-        let middle = d.middle();
+        let middle = d.anchor.map_or(d.middle(), |(density, value)| density + exposure_for(value, r, soft));
         let stops = finite(params.exposure, 0.0).clamp(-10.0, 10.0) * std::f32::consts::LOG10_2;
         // the denser the negative, the less light on the paper, the lighter the print
-        let paper = |density: f32| print_value(print_density(middle - density, r));
+        let paper = |density: f32| print_value(print_density_soft(middle - density, r, soft));
         let anchor = print_value(ANCHOR_DENSITY);
         // Witclip above 0: the densest part of the negative is printed 2.5 % of paper white lower for every step (than it prints
         // without exposure changes), and the tones from a knee below it are pressed together to make room; the knee lies deeper
@@ -237,7 +266,7 @@ impl Print {
         let shoulder = if recover > 0.0 {
             let steps = recover.max(1.0);
             let ceiling = (paper(d.dense) - 0.025 * steps).max(anchor + 0.1);
-            let at = |value: f32| middle - exposure_for(value, r);
+            let at = |value: f32| middle - exposure_for(value, r, soft);
             let knee = at((ceiling - 0.22 - 0.03 * (steps - 1.0)).max(anchor + 0.05));
             Shoulder::new(knee, at(ceiling) - knee, d.dense - knee, recover.min(1.0))
         } else {
@@ -303,7 +332,7 @@ mod tests {
 
     fn print_with(grade: f32, white_clip: f32, black_clip: f32, p: Params) -> Print {
         // a range of 1.1; clipping more takes a tenth off the end it is on
-        let d = Densities { thin: 0.0, dense: 1.1, thin_clip: if black_clip < 0.0 { 0.1 } else { 0.0 }, dense_clip: if white_clip < 0.0 { 1.0 } else { 1.1 } };
+        let d = Densities { thin: 0.0, dense: 1.1, thin_clip: if black_clip < 0.0 { 0.1 } else { 0.0 }, dense_clip: if white_clip < 0.0 { 1.0 } else { 1.1 }, anchor: None };
         Print::new(grade, &d, white_clip, black_clip, &p, [1.0; 3], false)
     }
 
@@ -322,6 +351,36 @@ mod tests {
             assert!((range - r / 100.0).abs() < 1e-3, "grade {name}: {range} for R {r}");
             assert!((print_density(0.0, r) - ANCHOR_DENSITY).abs() < 1e-4, "grade {grade}");
         }
+    }
+
+    #[test]
+    fn a_softer_toe_keeps_the_range_and_the_anchor_and_lengthens_the_way_up_from_paper_white() {
+        // the log exposure at which the paper reaches a print density
+        let at = |target: f32, r: f32, soft: f32| {
+            let (mut lo, mut hi) = (-20.0f32, 20.0f32);
+            for _ in 0..80 { let mid = 0.5 * (lo + hi); if print_density_soft(mid, r, soft) < target { lo = mid } else { hi = mid } }
+            lo
+        };
+        for (_, name, r) in GRADES {
+            for soft in [0.0, 0.5, 1.0] {
+                let range = at(0.9 * D_MAX, r, soft) - at(0.04, r, soft);
+                assert!((range - r / 100.0).abs() < 2e-3, "grade {name}, soft {soft}: {range}");
+                assert!((print_density_soft(0.0, r, soft) - ANCHOR_DENSITY).abs() < 1e-3, "grade {name}, soft {soft}");
+            }
+        }
+        // from the anchor down to a pale tone it is further with a soft toe; up to a dark tone it is nearer: the toe is longer, the black closes sooner
+        let r = 110.0;
+        let (pale_plain, pale_soft) = (at(0.15, r, 0.0), at(0.15, r, 1.0));
+        let (dark_plain, dark_soft) = (at(1.9, r, 0.0), at(1.9, r, 1.0));
+        assert!(pale_soft < pale_plain - 0.02, "{pale_soft} {pale_plain}");
+        assert!(dark_soft < dark_plain, "{dark_soft} {dark_plain}");
+        // and it is the way back that exposure_for finds
+        for soft in [0.0, 0.6] {
+            let v = print_value(print_density_soft(0.3, r, soft));
+            assert!((exposure_for(v, r, soft) - 0.3).abs() < 2e-3, "soft {soft}");
+        }
+        // a paper that was never asked for it is the old paper
+        assert_eq!(print_density(0.37, 110.0), print_density_soft(0.37, 110.0, 0.0));
     }
 
     #[test]
@@ -450,7 +509,7 @@ mod tests {
         // a dark negative whose clip point for white lies below the middle, and a light one the other way round
         for (grade, name, _) in GRADES {
             for (white, black) in [(-2.0, 0.0), (-5.0, 0.0), (0.0, -2.0), (0.0, -5.0)] {
-                let d = Densities { thin: 0.0, dense: 1.1, thin_clip: if black < 0.0 { 0.7 } else { 0.0 }, dense_clip: if white < 0.0 { 0.4 } else { 1.1 } };
+                let d = Densities { thin: 0.0, dense: 1.1, thin_clip: if black < 0.0 { 0.7 } else { 0.0 }, dense_clip: if white < 0.0 { 0.4 } else { 1.1 }, anchor: None };
                 let (p, plain) = (Print::new(grade, &d, white, black, &params(), [1.0; 3], false), print(grade));
                 let step = |p: &Print| (0..400).map(|i| { let x = -0.4 + i as f32 * 0.005; p.at(x + 0.005) - p.at(x) }).fold(0.0f32, f32::max);
                 assert!(step(&p) < 6.5 * step(&plain), "grade {name}, clips {white} {black}: {} against {}", step(&p), step(&plain));
@@ -461,7 +520,7 @@ mod tests {
     #[test]
     fn fixed_ends_print_the_film_base_as_black_and_the_densest_part_as_white_on_every_grade() {
         // a negative whose film base lies at density 0 and its densest part at 1.5: more than grade 2 holds, less than grade 00
-        let d = Densities { thin: 0.0, dense: 1.5, thin_clip: 0.0, dense_clip: 1.5 };
+        let d = Densities { thin: 0.0, dense: 1.5, thin_clip: 0.0, dense_clip: 1.5, anchor: None };
         for (grade, name, _) in GRADES {
             let free = Print::new(grade, &d, 0.0, 0.0, &params(), [1.0; 3], false);
             let fixed = Print::new(grade, &d, 0.0, 0.0, &params(), [1.0; 3], true);
@@ -478,7 +537,7 @@ mod tests {
             assert!(bright.at(0.0).abs() < 1e-4 && (bright.at(1.5) - 1.0).abs() < 1e-4 && bright.at(0.75) > fixed.at(0.75) + 0.05, "grade {name}");
         }
         // a range the grade holds exactly is hardly stretched
-        let fits = Densities { thin: 0.0, dense: 1.1, thin_clip: 0.0, dense_clip: 1.1 };
+        let fits = Densities { thin: 0.0, dense: 1.1, thin_clip: 0.0, dense_clip: 1.1, anchor: None };
         let (free, fixed) = (Print::new(2.0, &fits, 0.0, 0.0, &params(), [1.0; 3], false), Print::new(2.0, &fits, 0.0, 0.0, &params(), [1.0; 3], true));
         // (paper of grade 2 over its range gives about 17 and 245 of 255; they are stretched to 0 and 255, the middle hardly moves)
         assert!((0..=110).all(|i| (free.at(i as f32 * 0.01) - fixed.at(i as f32 * 0.01)).abs() < 0.08));
@@ -497,7 +556,7 @@ mod tests {
 
     #[test]
     fn marks_show_paper_white_and_black_but_not_the_unexposed_film() {
-        let p = Print::new(5.0, &Densities { thin: 0.5, dense: 1.6, thin_clip: 0.5, dense_clip: 1.6 }, 0.0, 0.0, &params(), [10f32.powf(-0.3); 3], false);
+        let p = Print::new(5.0, &Densities { thin: 0.5, dense: 1.6, thin_clip: 0.5, dense_clip: 1.6, anchor: None }, 0.0, 0.0, &params(), [10f32.powf(-0.3); 3], false);
         let scan = |d: f32| [10f32.powf(-d); 3];
         assert_eq!(p.value(scan(1.8)).1, 1);
         assert_eq!(p.value(scan(1.05)).1, 0);

@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>negconvert hulp: Export</title>
+<title>BWConvert hulp: Export</title>
 <link rel="stylesheet" href="../stijl.css">
 </head>
 <body>
-<header class="top"><div class="in"><a class="site" href="index.html">negconvert hulp</a><nav><a href="index.html">Start</a><a href="../en/export.html">English</a></nav></div></header>
+<header class="top"><div class="in"><a class="site" href="index.html">BWConvert hulp</a><nav><a href="index.html">Start</a><a href="../en/export.html">English</a></nav></div></header>
 <main>
 <h1>Export</h1>
 <p class="lead">Hier schrijf je de resultaten. Wat er geschreven wordt staat standaard uit: je kiest het zelf, en het wordt niet per negatief bewaard.</p>
@@ -17,6 +17,7 @@
 <li><strong>TIFF</strong>: 16-bit en vlak (zonder lagen), met alle correcties. Bij zwart-wit standaard drie gelijke kanalen (RGB), omdat sommige printprogramma's een 16-bit TIFF met één grijs kanaal niet lezen; kies <em>Kanalen: Grijs</em> voor één kanaal. Compressie is standaard <em>ZIP</em>; <em>LZW</em> en <em>geen</em> kunnen ook. Komt in <code>tiff/</code>.</li>
 <li><strong>DNG</strong>: lineair, 16-bit float, om verder te werken in darktable of LightCraft. Komt in <code>dng/</code>.</li>
 <li><strong>JPG</strong>: 8-bit, klein bestand om te delen of te versturen, op volle grootte. <strong>Kwaliteit</strong> van 1 tot 100 % (begint op 90 %): hoger bewaart meer detail en korrel, boven 90 % groeit het bestand snel met weinig zichtbaar verschil. Komt in <code>jpg/</code>.</li>
+<li><strong>Kleurprofiel</strong>: PSD, TIFF en JPG dragen het sRGB-profiel (bij één kanaal een grijsprofiel met dezelfde curve), zodat elk programma de tonen hetzelfde toont. Het beeld zelf verandert er niet door.</li>
 </ul>
 <h2>Bestaande bestanden</h2>
 <p><strong>Bestaande bestanden overschrijven</strong> staat standaard uit. Bestaat het bestand dan al, dan blijft het staan en wordt het nieuwe <code>film_01-1.psd</code>, daarna <code>film_01-2.psd</code>, enzovoort (PSD, TIFF, DNG en JPG van één negatief krijgen hetzelfde nummer). Staat het vinkje aan, dan wordt het oude bestand vervangen. Onder de knoppen staat waar het heen gaat.</p>
@@ -27,8 +28,16 @@
 <li>Het blok <strong>Negatieven kiezen voor het omzetten</strong> (standaard dicht) klapt uit tot een lijst met een vinkje per negatief, met <strong>Alles</strong> en <strong>Niets</strong>. Zijn niet alle negatieven gekozen, dan staat er op de knop "N van de M negatieven omzetten" en worden alleen die omgezet. De keuze geldt voor de map die open is en wordt niet bewaard.</li>
 <li>In de filmstrook betekent <strong>klaar</strong> dat er een PSD, TIFF, DNG of JPG van is.</li>
 </ul>
+<h2>Contactvel om te printen</h2>
+<p>Onder <strong>Contactvel om te printen</strong> maak je een vel met alle foto's van de map klein naast elkaar, elk zoals hij met zijn eigen instellingen wordt: het kader, de gradatie, de schuiven, burn &amp; dodge. Boven staan de map en wat je op <a href="film.html">Film</a> hebt ingevuld, onder elke foto de bestandsnaam.</p>
+<ol>
+<li>Kies <strong>A4</strong> of <strong>A3</strong> en hoeveel er <strong>naast elkaar</strong> staan. Met 6 naast elkaar past een film van 36 op één A4; past het niet, dan komen er meer bladzijden.</li>
+<li>Wil je er maar een paar op, vink de rest uit bij <em>kiezen voor het omzetten en het contactvel</em>.</li>
+<li><strong>Contactvel maken</strong> duurt ongeveer een minuut voor een film. De PDF (300 dpi) komt in de map <code>contactvel</code> naast de foto's; een vel dat er al is blijft staan. <strong>Openen om te printen</strong> opent hem.</li>
+</ol>
+<p>Stofverwijdering en verscherpen zitten niet in een contactvel. Op de opdrachtregel: <code>bwconvert contactvel MAP</code> (met <code>--a3</code>, <code>--kolommen N</code>, <code>--zonder-namen</code>, <code>--out BESTAND.pdf</code>).</p>
 <div class="pager"><a href="copy.html">&larr; Kopiëren</a><a href="settings.html">Instellingen &rarr;</a></div>
 </main>
-<footer class="bot"><div class="in">negconvert, de hulp hoort bij de versie van het programma waarmee je hem opende.</div></footer>
+<footer class="bot"><div class="in">BWConvert, de hulp hoort bij de versie van het programma waarmee je hem opende.</div></footer>
 </body>
 </html>

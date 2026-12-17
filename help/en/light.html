@@ -3,18 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>negconvert help: Light</title>
+<title>BWConvert help: Adjust</title>
 <link rel="stylesheet" href="../stijl.css">
 </head>
 <body>
-<header class="top"><div class="in"><a class="site" href="index.html">negconvert help</a><nav><a href="index.html">Start</a><a href="../nl/light.html">Nederlands</a></nav></div></header>
+<header class="top"><div class="in"><a class="site" href="index.html">BWConvert help</a><nav><a href="index.html">Start</a><a href="../nl/light.html">Nederlands</a></nav></div></header>
 <main>
-<h1>Light</h1>
+<h1>Adjust</h1>
 <p class="lead">Here you finish the picture: the tone, the zones and the last local corrections. The curve shows what your settings do to the tone.</p>
+<h2>Digital photo</h2>
+<p>This block is only there in a folder that is set to <strong>Digital</strong> on <a href="film.html">Film</a>.</p>
+<ul>
+<li><strong>Development</strong> (−100 to +100): how hard the 'negative' of the photo is, to the right more contrast and to the left flatter. At 0 it is a little softer than a normal film, because a digital photo has more range than a negative. What the camera measured as middle grey comes out just under zone V, at every grade, and the shadows are already set a little deeper; all sliders work from there.</li>
+<li><strong>Make the grey from</strong>: <em>As the eye sees it</em> (default), <em>As panchromatic film</em> (red, green and blue alike; also with a real yellow or orange filter on the lens), or <strong>only the red, green or blue pixels</strong> of the Bayer sensor. Those last three are for a real, strong filter on the lens: behind it nearly all the light lands on one kind of pixel. White balance and the filter sliders do nothing then.</li>
+<li><strong>White balance</strong>: as the camera was set, Daylight, Cloudy, Shade, Tungsten, Fluorescent, or by hand with temperature and tint. <strong>Measure on something grey in the photo</strong> and click on a pavement, concrete or a grey wall: the program works out temperature and tint. In black and white the white balance matters too: it changes how light every color becomes as grey.</li>
+<li><strong>Color filter</strong>: three sliders, <em>cyan / red</em>, <em>green / magenta</em> and <em>yellow / blue</em>, with buttons for yellow, orange, red, green and blue. What leans to the color of the filter gets lighter, the opposite darker: a red filter darkens a blue sky, a green filter lightens leaves. Grey stays grey, so the exposure does not wander.</li>
+</ul>
 <h2>Tone and light</h2>
 <ul>
-<li><strong>Tone curve (Tone Profile)</strong>: <strong>Multigrade</strong> is the default, a model of graded paper for black and white (for color the preset's own tone curve applies). Next to it are Linear, Linear + Gamma and LightCraft's profiles (Lab, Cinematic...).</li>
+<li><strong>Tone curve (Tone Profile)</strong>: <strong>Multigrade</strong> is the default, a model of graded paper for black and white. Next to it are Linear, Linear + Gamma and LightCraft's profiles (Lab, Cinematic...).</li>
 <li><strong>Grade (00 = soft, 5 = hard)</strong> on Multigrade: the grade of the paper. Under the slider is the density range of this negative and which grade Ilford advises for it; the middle tone stays where it is when you change grade. For a blank negative it says it is printed as a normal negative of the film: black, like the film edge. On Linear + Gamma there are <strong>Paper gamma</strong> and a <strong>Grade</strong> that makes the picture harder or softer around its own middle.</li>
+<li><strong>Soft toe in the highlights</strong> on Multigrade (0 = as before): real paper climbs from paper white more slowly than it closes into the black. More gives gentler highlights. Without <em>black and white fixed</em> the shadows get deeper too and the middle tone stays about where it is; with <em>black and white fixed</em> the shadows stay about the same and the middle tone gets a little lighter. On the command line: <code>--papierzacht X</code> (0 to 1).</li>
 <li>The <strong>curve</strong> shows the input along the bottom and the output up the side, with the histogram behind it. Everything that acts as a curve is in it: Exposure, Brightness, Contrast, Darks, White clip, Black clip, the zones and more. Top left is the share of black, top right the share of white.</li>
 <li><strong>Exposure</strong> runs from −1.5 to +1.5 stops and makes everything lighter or darker.</li>
 <li><strong>Brightness</strong> moves the middle tones along a curve that leaves black and white where they are. On Multigrade it runs from −100 to +100, on the other profiles from −50 to +50.</li>
@@ -33,12 +42,10 @@
 <li><strong>Sharpening (%)</strong> with a <strong>radius</strong> in pixels at full size, <strong>Detail</strong> (low = no halos along hard edges) and <strong>Masking</strong> (spares flat areas and grain).</li>
 <li>Judge sharpening at 100 %: in a reduced preview a radius under 0.4 pixel does nothing.</li>
 </ul>
-<h2>Color</h2>
-<p>Only for a negative that is in color: <strong>White balance</strong>, <strong>Auto neutral</strong>, <strong>Temp</strong>, <strong>Tint</strong>, <strong>Pre-saturation</strong>, <strong>Saturation</strong>, <strong>Color model</strong> and the <strong>Color balance</strong> of mids, highs and shadows. For black and white the color settings do nothing.</p>
 <h2>Under the picture</h2>
 <p>The bar with <strong>Zones</strong> and <strong>Clipping</strong> (see <a href="general.html">Getting started</a>) helps you judge: red is white without detail, blue is black without detail. If it says "probably flat", the picture has no pure white or black.</p>
 <div class="pager"><a href="conversion.html">&larr; Conversion</a><a href="retouch.html">Retouch &rarr;</a></div>
 </main>
-<footer class="bot"><div class="in">negconvert: this help belongs to the version of the program you opened it from.</div></footer>
+<footer class="bot"><div class="in">BWConvert: this help belongs to the version of the program you opened it from.</div></footer>
 </body>
 </html>

@@ -1,29 +1,50 @@
-# negconvert: handleiding
+# BWConvert: handleiding
 
-> Dit is de uitgebreide handleiding (Nederlands), geschreven tijdens het ontwikkelen. Wat negconvert is, **dat kleur nog niet werkt**,
+> Dit is de uitgebreide handleiding (Nederlands), geschreven tijdens het ontwikkelen. Wat BWConvert is, **dat kleur nog niet werkt**,
 > waar alles vandaan komt en hoe je het bouwt staat in de [README](../README.md). De uitleg per tabblad staat ook in het programma
 > zelf (Help rechtsboven, of F1) en in `help/`.
 
-Twee programma's met dezelfde kern: `negconvert` (commando) en `negconvert-gui` (venster).
+Twee programma's met dezelfde kern: `bwconvert` (commando) en `bwconvert-gui` (venster).
 
 Zet gescande negatieven (DNG, ARW of RW2) om naar een positief, zet ze recht, snijdt het kader uit, spiegelt ze
 horizontaal en schrijft een 16-bit PSD. De conversie is de film-tool van LightCraft (`crates/film`, Rust).
 
 ```bash
-negconvert bestand.dng              # PSD in psd/ naast het bestand
-negconvert ./*.dng                  # meerdere bestanden; bestaande PSD's worden overgeslagen
-negconvert .                        # alle DNG, ARW en RW2 in de map
-negconvert strook.dng --right       # rechter negatief van een strook met twee negatieven
+bwconvert bestand.dng              # PSD in psd/ naast het bestand
+bwconvert ./*.dng                  # meerdere bestanden; bestaande PSD's worden overgeslagen
+bwconvert .                        # alle DNG, ARW en RW2 in de map
+bwconvert strook.dng --right       # rechter negatief van een strook met twee negatieven
 ```
 
 Opties: `--dust N` (automatisch stof verwijderen), `--noflip` (niet spiegelen), `--rotate90|180|270`, `--color` (RGB in plaats van grijs), `--preset NAAM`,
 `--exposure X`, `--brightness X`, `--contrast X`, `--darks X`, `--out MAP`, `--force`.
 
-## Venster (`negconvert-gui`)
+## Sinds december 2026: BWConvert, ook voor digitale foto's
+
+Het programma heet nu BWConvert (`bwconvert` en `bwconvert-gui`; de oude namen blijven werken) en doet ook digitale opnames:
+
+* **Film of digitaal** kies je per map, bovenaan het tabblad *Film*. Bij digitaal leest het programma camera-raws (DNG, ARW, RW2, NEF, RAF, CR2,
+  CRW, PEF), maakt van elke foto een zacht negatief (`digitaal.rs`) en stuurt dat door dezelfde omzetting als film: Multigrade, alle schuiven,
+  zones, burn & dodge, retouch. Middengrijs van de camera komt net onder zone V, bij elke gradatie; contrast, belichting en schaduwen van de
+  nulstand zijn geijkt tegen filmomzettingen (`digitaal.rs`: `GAMMA`, `DARKER`, `DARKS`).
+* Op het tabblad **Adjust** (heette *Licht*) staan dan: Ontwikkeling, witbalans (met meten op iets grijs), waar het grijs uit komt (oog,
+  panchromatisch, alleen de rode, groene of blauwe pixels) en drie kleurfilterschuiven.
+* **Camera, lens en datum** komen bij digitaal uit de raws (`digitaal::shot_of`): op *Film*, onder de bestandsnaam van elke foto (met diafragma, tijd en ISO) en
+  boven het contactvel. Wat onder *Zelf invullen* staat gaat voor. Wat in de eigen notities van de fabrikant staat (lens van Pentax en Nikon,
+  belichting van een Panasonic of een oude Canon) komt van Exiv2, geladen als `libgexiv2.so.2` er is (`digitaal.rs`: `mod exiv2`).
+* **Kleuren per camera**: een DNG brengt zijn eigen kleurmatrix mee; een ARW, NEF, RW2, RAF, PEF, CR2 of CRW krijgt Adobe's matrix van die camera
+  uit `MATRICES` in `digitaal.rs`, zoals darktable en RapidRAW doen. Een nieuwe camera is daar één regel. Staat hij er niet, dan de gemeten
+  matrix van LightCraft, als die er is.
+* **Contactvel**: op *Export*, of `bwconvert contactvel MAP` (`contactvel.rs`). Een PDF op A4 of A3, 300 dpi.
+* **Kleuruitvoer is eruit.** Wat hieronder nog over kleur staat (preset, *Kleur tonen*, `--color`) is geschiedenis.
+* Op de opdrachtregel: `--digitaal`, `--ontwikkeling N`, `--witbalans camera|daglicht|bewolkt|schaduw|gloeilamp|tl|KELVIN[,TINT]`,
+  `--grijs-uit oog|pan|rood|groen|blauw`, `--filter R,M,B`. Een map die in het venster op digitaal staat heeft `--digitaal` niet nodig.
+
+## Venster (`bwconvert-gui`)
 
 ```bash
-negconvert-gui                 # kies zelf een map
-negconvert-gui ~/data/Negative/Map_3/Blad_53
+bwconvert-gui                 # kies zelf een map
+bwconvert-gui ~/data/Negative/Map_3/Blad_53
 ```
 
 * **Onderin** de filmstrip met alle negatieven van de map (pijltjes links/rechts wisselen); "klaar" = er staat al een PSD.
@@ -94,7 +115,7 @@ negconvert-gui ~/data/Negative/Map_3/Blad_53
 Het venster bewaart per map een bestand `negconvert-instellingen.json` naast de negatieven, met per negatief: kader,
 draaien en spiegelen, de stofplekjes die je koos, en alle lichtinstellingen. Open je de map later opnieuw, dan staat alles
 er weer, en zie je in de filmstrip welke negatieven al plekjes hebben ("stof 12"). Zo kun je in meerdere rondes werken:
-later nog stof zien, plekjes erbij klikken en dat ene negatief opnieuw omzetten. `negconvert ./*.dng --instellingen`
+later nog stof zien, plekjes erbij klikken en dat ene negatief opnieuw omzetten. `bwconvert ./*.dng --instellingen`
 gebruikt in het commando per negatief wat in het venster is bewaard. Het bestand is gewone tekst; verwijder het om
 opnieuw te beginnen.
 
@@ -151,6 +172,99 @@ uitsnijden, stof, meten, converteren), met dezelfde lensprofielen als LightCraft
   lenscorrectie 0,80, met het bilineaire filter 0,60, met Lanczos-3 0,76. Het kost ongeveer 4 seconden extra bij 61 megapixel.
   Het rechtzetten van het kader (kanteling) bij het uitsnijden is nog wel bilineair.
 
+## Lichtveld (flatfield): ongelijkmatig licht en vignettering
+
+Een lichtbak geeft nooit overal evenveel licht, en een lens laat aan de rand van het beeld wat minder door dan in het midden. Een
+**opname van het licht alleen** (de filmhouder zonder film, met dezelfde camera, lens, diafragma en hetzelfde licht als de negatieven)
+laat dat zien. BWConvert maakt er een kaart van (het *lichtveld*) en vermenigvuldigt elke scan daarmee, in lineair licht, vóór de omzetting.
+
+* **Maken**: tabblad *Kader*, sectie *Lichtveld (flatfield)*, **Nieuw lichtveld van een foto…**, of op de opdrachtregel
+  `bwconvert lichtveld maak FOTO --naam "koud licht"`. Elke nieuwe opname kan een nieuw lichtveld worden (ander licht, andere lens of
+  diafragma, andere dag); een lichtveld met dezelfde naam wordt vervangen. Een bestand is ongeveer 0,6 MB.
+* **Waar de velden staan**: een lichtveld hoort bij een **film**, want de houder staat bij elke film anders. Het wordt daarom bewaard in de
+  map `lichtveld` **naast de negatieven** (`FILM/lichtveld/NAAM.lichtveld`) en reist mee als je de map kopieert, er een back-up van maakt of een
+  ander ermee werkt: het hangt niet af van welke gebruiker is ingelogd. Een kopie komt ook in de bibliotheek van de gebruiker,
+  `~/.config/negconvert/lichtveld/` (`NEGCONVERT_LICHTVELD_DIR` kiest een andere map), zodat je het veld ook bij een andere film kunt kiezen.
+  Bij het zoeken gaat het veld van de film voor; in het venster staat onder de keuze of het veld bij de film ligt. Een veld dat alleen in de
+  bibliotheek staat gaat bij de film als de instellingen van die film in het venster worden bewaard. Op de opdrachtregel: `lichtveld maak FOTO --film MAP`
+  bewaart het bij de film in MAP (zonder `--film` staat het alleen bij de gebruiker en zegt BWConvert dat), en bij het omzetten zoekt BWConvert eerst in de map van het negatief.
+  Wat niet meegaat is de **opname** zelf (een veld onthoudt alleen de bestandsnaam ervan): bewaar die zelf bij de film als je het veld later opnieuw wilt maken.
+* **Kiezen**: in dezelfde sectie, één keuze voor de hele film (zoals de lens); `--lichtveld "NAAM"` op de opdrachtregel. Het gaat mee met
+  *Kopiëren* (groep *Lichtveld*). Met een lichtveld wordt de vignetteringscorrectie van het lensprofiel weggelaten, want de opname bevat
+  die al; vervorming en kleurzoom blijven.
+* **Wat er gebeurt**: de opname wordt teruggebracht tot een raster van 256 cellen op de lange zijde (exact gemiddeld per cel). Het
+  verlichte deel (de opening van de houder) wordt gezocht: cellen helderder dan 0,2 maal het 90e percentiel van de helderheid, twee cellen
+  van de zachte rand af. Binnen dat deel wordt het licht gladgemaakt (Gauss, 1,5 % van de lange zijde; `--glad`), per kleur, zodat de
+  donkere houder de rand niet omlaag trekt. De winst per kleur is het gemiddelde van het verlichte deel gedeeld door het gladde licht,
+  begrensd tot 0,25 tot 4. Buiten het verlichte deel krijgt een cel de waarde van de dichtstbijzijnde verlichte cel. Stof op de sensor en
+  de korrel van de lichtbak zijn weggepoetst en worden dus niet gecorrigeerd.
+* **Waar het wordt toegepast**: bij het uitsnijden, zoals de vignettering van de lens, zodat het zoeken naar het kader de scan ziet zoals hij is.
+  De winsten zijn aandelen van het beeld, dus een lichtveld past ook op een scan van een andere grootte met dezelfde vorm. De filmbasis die je op
+  de scan aanwijst en het meten van de film gebruiken de gecorrigeerde scan, zodat zwart en wit kloppen met wat wordt omgezet. Het wordt afgewezen,
+  met de reden in de regel onderaan het beeld, bij een andere camera of een andere beeldvorm (staand tegen liggend); een andere lens of een
+  ander diafragma dan de opname geeft een waarschuwing.
+* **De meting** (`bwconvert lichtveld meet FOTO`, of *Meting van het licht* in het venster): de grootte van het verlichte venster, het niveau van het licht en de ruimte tot
+  overbelichting (op de echte pixels), het lichtafval van de vier hoeken en vier randmidden tegen het midden in stops, vijf ringen van het midden naar de
+  hoek, de donkerste en de lichtste plek, links tegen rechts en boven tegen onder, de verandering van de kleur van het licht (rood/groen,
+  blauw/groen), de fijne onregelmatigheid die de gladmaker overlaat, en de spreiding van de helderheid voor en na de correctie. Het oordeel: *vrijwel
+  vlak* (onder 0,05 stop), *klein* (tot 0,2), *merkbaar* (tot 0,5), *sterk*. `--kaart UIT.jpg` schrijft een plaatje van het afval (blauw = donkerder
+  dan het midden, rood = lichter, tot 0,4 stop).
+* **Vervorming en stand van de camera**: de opening van een filmhouder is recht. Uit de vier randen van het verlichte venster (op een kopie van
+  ongeveer 1200 pixels, op een tiende pixel nauwkeurig) volgt hoeveel ze buigen als percentage van hun lengte (plus = bol naar buiten, tonvormig;
+  min = kussenvormig), en hoeveel ze gedraaid staan. Boven en onder die naar elkaar toe of uit elkaar lopen betekent dat de camera niet precies haaks
+  op de houder staat, of dat de opening van de houder niet exact rechthoekig is (zie *Advies bij de stand*). Het lichtveld corrigeert de helderheid; de vorm blijft het werk van de lenscorrectie.
+* **Advies bij de stand** (onder de meting): wat de stand van het venster zegt, en wat niet. Het venster is de opening van de houder, niet de film, en die opening
+  hoeft geen echte rechthoek te zijn. Het beeld van een scène draait de andere kant op dan de camera: staat het venster kloksgewijs gedraaid, dan zet je de camera
+  recht op de houder door hem kloksgewijs te draaien (gezien van achteren), met dezelfde hoek; dat hoeft niet, want de film ligt in de houder nooit precies recht en
+  BWConvert zet het kader van elk beeld zelf recht. Lopen een paar randen meer dan 0,2° uit elkaar (een trapezium, meer dan 0,35 % van de breedte), dan is het de
+  camera die niet haaks op de houder staat **of** de opening van de houder zelf. Staan de horizontale en de verticale randen niet haaks (de *scheefstand*), dan is het
+  zeker de houder: een kantelende camera maakt een trapezium, geen parallellogram.
+* **Gemeten op de eigen opstelling (diakopieerder met de Valoi easy120-houder)**: het venster liep 0,21° (boven/onder) en 0,08° (links/rechts) uit elkaar en stond 0,12° gedraaid,
+  met 0,14° scheefstand. De rand van het filmbeeld zelf liep op de scan maar 0,06° uit elkaar. Het trapezium van het venster is dus **de opening van de houder**, niet de
+  camera: de camera staat haaks op de film. Dat de film dan 0,17° anders ligt dan het venster (kader -0,05° tegen venster +0,12°) is het speelruimte van de film in de houder.
+  Wat je ervan leert: de stand van het venster is een eigenschap van de houder, en dat geldt per houder; de camera hoeft niet verdraaid en het trapezium niet gecorrigeerd.
+  Eén ding gaat wel mee van de opstelling: met een stijve opstelling (camera, lens, buis en houder op een kolom) veranderen de metingen niet van foto tot foto.
+* **Controleren of het trapezium de camera of de houder is** (`bwconvert lichtveld controleer NAAM BESTAND|MAP...`; in het venster een regel onder de keuze van het lichtveld, voor het negatief dat
+  open staat): BWConvert meet de vier randen van het filmbeeld op de scan (`framecheck.rs`) en zegt wat rechtzetten ermee zou doen. De rand van een filmbeeld is waar de blanke film eromheen (het lichtste
+  van een negatief) overgaat in het beeld, dat nooit lichter is dan de filmbasis; die overgang wordt op een verkleinde kopie van de uitsnede gezocht, tot een fractie van een pixel, op negen plaatsen
+  langs elke rand, met een rechte lijn waaruit uitschieters worden weggelaten (het beeld heeft zelf randen vlak bij de filmrand). Daaruit volgt hoeveel boven en onder, en links en rechts, uit elkaar lopen,
+  en dat wordt vergeleken met wat het venster in het lichtveld laat zien: dezelfde afbeelding verandert een paar randen met haar aandeel in de afstand (het filmbeeld is kleiner dan het venster).
+  Het oordeel is *helpt* (het filmbeeld convergeert net zo: zet het aan), *slechter* (het is de houder: laat het uit) of *geen verschil*. Het geeft dezelfde getallen op een scan die al is rechtgezet
+  (hooguit 0,01° verschil; getest met `examples/keystonecheck OPNAME LICHTVELD SCAN`). Op de eigen opstelling: boven en onder lopen 0,05° uit elkaar zonder rechtzetten en 0,27° met, links en rechts 0,09°
+  en 0,00°: het horizontale paar is de houder (slechter), het verticale paar zou beter worden, samen *slechter*. De onzekerheid is ongeveer 0,04° per paar (negen punten per rand, ongeveer een halve pixel
+  op de verkleinde kopie); kijk dus naar verschillen van meer dan 0,1°. Bij een map worden de eerste acht negatieven gemeten, met een telling onderaan. Een scan zonder filmrand om het beeld
+  (het kader tegen de opening van de houder, of met de hand getekend) is niet te meten.
+* **Past het lichtveld bij de scan?** (`fieldfit.rs`) De houder komt bij elke film een beetje anders te staan: opzij, of gedraaid. Een lichtveld van een andere plaatsing ligt dan naast de scan, vooral
+  langs de rand van het venster. Daarom hoort er **bij elke film een eigen opname van het licht** te zijn (de houder zonder film, op dezelfde plaats) en dus een eigen lichtveld, met de film als naam. Vergeet je dat, dan
+  merkt BWConvert het: op de scan zie je de opening van de houder rond de film (de donkere houder is het enige dat donkerder is dan elke film), en die wordt vergeleken met de opening in het lichtveld. Vergeleken
+  worden het **midden** van het venster, de **draaiing** en de **maat**; de randen niet, want het venster van het lichtveld is op een grof raster gevonden en ligt aan elke kant een stukje te ver naar binnen, wat het
+  midden laat staan. De draaiing komt alleen van de **boven- en onderrand** van het venster: de linker- en rechterrand worden op een scan vaak deels door een donkere rand van het beeld verborgen. Een waarschuwing komt als het midden meer dan 1,5 % van de lange zijde (ongeveer anderhalve millimeter op een houder van 88 mm) is verschoven, als het venster meer dan 0,3° anders staat, of als de maat
+  meer dan 3 % afwijkt (een andere houder of een ander masker; het terugzetten van een houder verandert de maat niet). De waarschuwing staat onder het beeld (de regel *lichtveld: ...*), in het logboek, en in het venster onder de
+  keuze van het lichtveld (oranje; als alles klopt staat er in grijs hoe dicht het erbij zit). Op de opdrachtregel staat ze in dezelfde regel en bij `bwconvert lichtveld controleer`.
+  Gemeten op de eigen opnamen (dezelfde plaatsing): het midden 9 tot 10 px (0,1 %) ernaast, 0,03° gedraaid, de maat 1,2 % in de breedte en 0,9 % in de hoogte anders (dat is het grove raster); dat
+  geeft geen waarschuwing. Dezelfde scan met de hand 68 px naar links en 154 px naar beneden verschoven gaf 1,76 % en dus de waarschuwing.
+  De grenzen zijn gekozen met 552 negatieven van 2020 tot 2026 (alleen gelezen): bij de 241 scans met dezelfde camera en vorm als het lichtveld verschilt het gevonden midden binnen één film 0,3 tot 0,85 % van het
+  middelste frame, de draaiing van boven- en onderrand 0,01° tot 0,02° (op één frame na 0,4°), en de maat niets; de houder van een andere film (andere sessie) lag er 2 tot 3 % naast en 0,3° tot 0,8° anders gedraaid.
+  Alle films van andere sessies gaven dan ook een waarschuwing bij het veld "koud licht" van deze sessie, en dat hoort zo.
+  De test (`a_scan_of_the_same_placement_fits_the_field_and_one_with_the_holder_moved_does_not`) laat dezelfde plaats goed en een verschoven, een gedraaide en een kleinere opening fout zijn.
+* **Een stijve opstelling (diakopieerder, Valoi easy120)**: staan camera, lens, buis en houder op een stijve kolom (zoals een oude diakopieerder: camera boven, macrolens, zwarte buis, de houder
+  met een gleuf voor de film), dan veranderen de metingen niet van foto tot foto, en van dag tot dag alleen als je iets verplaatst. Maak een lichtveld **per houder** en **per lichtstand** van
+  de CS-LITE van de easy120 (Cool, White, Warm; voor zwart-wit past White): de lichtbak is niet te dimmen, dus de belichtingstijd bepaalt de belichting. De film loopt in die houder in een dubbele S
+  langs een venster van 88 x 58 mm (of 77 x 58 mm voor 6x7), ongeveer 4 cm voor het licht; de vlakheid van de film is dus het punt om op te letten, en dat meet het lichtveld niet.
+* **Trapezium rechtzetten (optioneel)**: `--trapezium` (geen: `--geentrapezium`; in het venster: *Trapezium rechtzetten met het lichtveld*, onder de keuze van het lichtveld; standaard uit;
+  gaat mee met *Kopiëren* in de groep *Lichtveld*). Met een lichtveld zet het de scan in perspectief recht zodat de vier randen van het venster weer paarsgewijs evenwijdig zijn:
+  een afbeelding `p / (1 + a u + b v)` om het midden van het venster (`Geometry::keystone`), die het midden en de schaal daar laat staan en niets draait (het draaien doet het kader-zoeken).
+  Het gaat in dezelfde stap als de lenscorrectie, dus de scan wordt één keer bemonsterd en het kost geen extra tijd; het lichtveld wordt op dezelfde manier meegenomen
+  (`LightField::rectified`). Onder 0,05° gebeurt er niets. **Zet het alleen aan als de rand van het filmbeeld net zo convergeert als het venster**, want anders maakt het het beeld scheef:
+  op de eigen opstelling maakte het de rand van het filmbeeld slechter (0,06° naar 0,27°), omdat het trapezium daar de houder was. Getest: een synthetisch trapezium wordt tot onder 0,06° rechtgezet
+  (beide richtingen, dus het teken klopt), een echte opname van het licht gaat van 0,21° en 0,08° naar 0,003° en 0,004° zonder dat de draaiing of de buiging verandert
+  (`examples/keystonecheck`, 2,4 s bij 61 megapixel), en het lichtveld ligt na het rechtzetten op het rechtgezette licht (verschil onder 0,5 %).
+* Gemeten op eigen opnamen (Sony ILCE-7CR, FE 90 mm Macro op f/8, pixel-shift): het venster is 80 % x 77 % van het beeld; het licht valt 0,10 stop af in
+  de hoeken (7 %), 0,15 stop tussen de lichtste en de donkerste plek; de randen buigen hooguit 0,2 % van hun lengte; het venster staat 0,1 graden gedraaid en loopt 0,2 graden uit elkaar (de houder, zie hierboven). De correctie brengt de spreiding terug van -6,1 tot +2,7 % naar -0,5 tot +0,4 %. In de omgezette foto is het verschil met de
+  lensprofiel-vignettering ongeveer 1 % van het bereik: klein, maar het is er.
+* Geschreven voor BWConvert uit het algemene principe van een flat-field-correctie; er is geen code van een ander programma gebruikt
+  (NegPy, GPL-3.0, is alleen als idee bekeken).
+
 ## Haze, texture en clarity (zoals in LightCraft)
 
 - De Dehaze, Texture en Clarity van LightCraft, met dezelfde rekenregels (`effects.rs`): in het venster onder het tabblad Licht, in de
@@ -158,7 +272,7 @@ uitsnijden, stof, meten, converteren), met dezelfde lensprofielen als LightCraft
   standaard 0 = uit). Bij 0 blijft het beeld bit voor bit zoals het was.
 - Ze werken op het eindbeeld, na de tooncurve, de zones en Witclip/Zwartclip, en vóór *Detail* en Burn & Dodge. LightCraft doet ze in lineair
   licht vóór zijn tooncurve; voor een beeld dat al af is (een JPEG of TIFF) decodeert LightCraft het eerst naar lineair licht, en dat doet
-  negconvert ook met het 16-bit resultaat (het wordt overal als beeldwaarden gelezen: de sRGB-curve eraf, bewerken, er weer op). Een gelijk
+  BWConvert ook met het 16-bit resultaat (het wordt overal als beeldwaarden gelezen: de sRGB-curve eraf, bewerken, er weer op). Een gelijk
   beeld door beide programma's komt gemiddeld op ongeveer een kwart niveau (van 255) overeen (de test eist minder dan 0,8): de test
   `it_gives_the_picture_what_lightcrafts_own_pipeline_gives_a_grey_one` zet de uitkomst naast LightCrafts eigen `render`.
 - **Haze** (Dehaze): uit de lichtste delen van een sterk vervaagd "donkerste kanaal" (2% van de lange zijde) komt één grijze nevelwaarde; elk
@@ -203,7 +317,7 @@ lichtheid; de kleuren behouden hun balans.
   `--verscherpmasker N`. In het venster staan ze onder *Detail*, na de zones.
 * Een selectie in Burn & Dodge met "licht vóór de curve" krijgt dezelfde bewerking.
 * Uitgeprobeerd op `NegativeConvertTest_DSC01149` tegen de darktable-jpg (verscherpen met radius 2, sterkte 0,81, en lokaal
-  contrast): met `--verscherpen 150 --verscherpstraal 1 --verscherpdetail 50` meet negconvert 1,46 tegen 1,36 voor de jpg, en
+  contrast): met `--verscherpen 150 --verscherpstraal 1 --verscherpdetail 50` meet BWConvert 1,46 tegen 1,36 voor de jpg, en
   met `--verscherpen 150 --verscherpstraal 0.8 --verscherpdetail 100 --lokaalcontrast 40 --lokaalstraal 0.3` 1,41; zonder
   detail 0,76. Op 3x zoom zijn randen en korrel dan even scherp. Dat is op één opname afgestemd: kijk zelf naar de korrel
   voor je het overal gebruikt, en zet bij te veel korrel het masker hoger.
@@ -240,7 +354,7 @@ Stof op een negatief blokkeert het licht: in de scan is het een klein, zacht, ro
 omgeving (na de conversie een wit stipje). Het herstel gebeurt op de scan, **vóór** de conversie, met de stofdetector
 en de inpainting van LightCraft ("Find Dust Spots" en Heal). Er wordt alleen gezocht in de donkere delen van de foto, want daar is stof zichtbaar.
 
-* **Automatisch:** `negconvert bestand.dng --dust 40` (gevoeligheid 0 tot 100) of in het venster *Stof verwijderen*.
+* **Automatisch:** `bwconvert bestand.dng --dust 40` (gevoeligheid 0 tot 100) of in het venster *Stof verwijderen*.
   Herstelt alleen wat zeker stof is: kleine, scherpe, donkere stipjes (een paar pixels groot) en grotere plekjes met een
   scherpe rand. Zachte plekjes (een lichtvlekje in het beeld, iets buiten scherpte) laat hij staan. Mist stof met een
   ring eromheen. Standaard uit.
@@ -373,7 +487,7 @@ De filmbasis komt altijd uit de heldere filmrand of het gat, niet uit het beeld 
 
 ## Bouwen
 
-negconvert wordt gebouwd binnen een LightCraft-checkout, als `apps/negconvert` (`lib.rs` = kern, `main.rs` = commando) en
+BWConvert wordt gebouwd binnen een LightCraft-checkout, als `apps/negconvert` (`lib.rs` = kern, `main.rs` = commando) en
 `apps/negconvert-gui` (`gui/main.rs`, eframe/egui). `./build.sh` (zie de README) haalt LightCraft op, zet de bron op zijn plaats en bouwt;
 daarna kan het ook met de hand: `cargo build --release -p negconvert -p negconvert-gui`, tests: `cargo test -p negconvert -p negconvert-gui`.
 Zet `NEGDEBUG=1` om te zien hoe het kader gevonden wordt.
@@ -543,13 +657,13 @@ deed, met een vraag vooraf en ongedaan maken, en kopiëren gaat via het tabblad.
 
 ## DNG om verder te werken in darktable of LightCraft
 
-- Naast de PSD en de TIFF kan negconvert het eindbeeld schrijven als **lineaire DNG**: in het venster het vinkje *DNG: lineair, 16-bit float, om
+- Naast de PSD en de TIFF kan BWConvert het eindbeeld schrijven als **lineaire DNG**: in het venster het vinkje *DNG: lineair, 16-bit float, om
   verder te werken in darktable of LightCraft* op het tabblad Export, op de opdrachtregel `--dng` (ook) of `--alleen-dng`. Het bestand komt in `dng/` naast
   de negatieven, met `-positief` achter de naam (zo gaat het nooit over de scan, die zelf ook een DNG kan zijn).
 - Het is het soort bestand dat LightCraft zelf een gerenderde DNG noemt (dezelfde schrijver): 16-bit float, drie kanalen (`LinearRaw`, geen
   mozaïek), lineair licht met de primaire kleuren van sRGB (`ColorMatrix1` en `ForwardMatrix1`), een neutraal wit (`AsShotNeutral` 1-1-1) en een
   rechte profiel-tooncurve, bedoeld om een raw-programma zijn eigen curve niet over het afgewerkte beeld te laten leggen (LightCraft
-  doet dat zo; darktable leest die curve niet, zie *Darktable* hieronder). Het 16-bit resultaat wordt in negconvert overal als
+  doet dat zo; darktable leest die curve niet, zie *Darktable* hieronder). Het 16-bit resultaat wordt in BWConvert overal als
   beeldwaarden gelezen (de zones, het voorbeeld, de TIFF), dus het gaat met de sRGB-curve naar lineair licht voor het in de DNG komt. Een
   zwart-wit resultaat is drie gelijke kanalen.
 - **Wat erin zit is wat het venster laat zien**: tooncurve, zones, Witclip en Zwartclip, Haze, texture en clarity, Detail, Burn & Dodge. Wil je
@@ -557,7 +671,7 @@ deed, met een vraag vooraf en ongedaan maken, en kopiëren gaat via het tabblad.
   De lenscorrectie en de filmbasis zijn altijd verwerkt; die doe je niet nog eens.
 - **De scancamera en de lens staan er niet in** (geen merk, model of lens): de lens is al gecorrigeerd en een programma mag dat niet nog eens
   doen. Wat je zelf schreef (titel, bijschrift, trefwoorden, auteur, rechten) en het tijdstip van de opname gaan wel mee; als software staat er
-  negconvert.
+  BWConvert.
 - Gecontroleerd: LightCraft's eigen raw-lezer opent de DNG van een echte scan van 7549 x 5856 en geeft hetzelfde beeld als de TIFF van dezelfde
   export (de grootste afwijking 16 stappen van 65535, gemiddeld 1,9: de nauwkeurigheid van een half float); `examples/dngcheck` doet die
   vergelijking.
@@ -581,20 +695,35 @@ deed, met een vraag vooraf en ongedaan maken, en kopiëren gaat via het tabblad.
 ## JPG (om te delen of te versturen)
 
 - Het vinkje *JPG* op het tabblad Export schrijft het eindbeeld (zoals de vlakke TIFF: met retouch, burn & dodge en alle correcties) als
-  **8-bit JPEG** op volle grootte in `jpg/<naam>.jpg` naast de negatieven. Zwart-wit wordt één grijs kanaal, kleur wordt RGB; er zit geen
-  profiel in (sRGB, zoals de PSD en de TIFF).
+  **8-bit JPEG** op volle grootte in `jpg/<naam>.jpg` naast de negatieven. Zwart-wit wordt één grijs kanaal, kleur wordt RGB; het bestand
+  draagt het sRGB-profiel (zie *Kleurprofiel in de bestanden*).
 - **Kwaliteit** stel je in van 1 tot 100 % (begint op 90 %). Hoger bewaart meer detail en korrel en geeft een groter bestand; boven 90 %
   groeit het bestand snel met weinig zichtbaar verschil.
 - Versienummers werken zoals bij de andere bestanden (`film_01-1.jpg`).
 - Alleen in het venster: de opdrachtregel heeft nog geen optie voor JPG.
+
+## Kleurprofiel in de bestanden
+
+De waarden die BWConvert schrijft zijn beeldwaarden op de sRGB-curve (zoals het hele programma ze leest). Een bestand zonder profiel laat een
+ander programma raden, en een programma dat voor een grijs bestand een eigen grijsprofiel kiest (een puntvergroting, bijvoorbeeld) toont de
+tonen anders. Daarom zit er nu in elk bestand een profiel:
+- **PSD** (plat en met lagen), **TIFF** en **JPG**: het sRGB-profiel bij drie kanalen, een grijsprofiel met dezelfde sRGB-curve bij één kanaal. De
+  DNG heeft zijn eigen kleurgegevens (lineair licht met de primaire kleuren van sRGB).
+- De profielen worden door BWConvert zelf gemaakt (`icc.rs`, ICC-versie 2.1, die elk programma leest): een matrix/curve-profiel met de sRGB-primaire
+  kleuren (IEC 61966-2-1, voor D50 aangepast met Bradford) en de sRGB-curve als tabel van 1024 stappen; het grijsprofiel is alleen de curve. Er is
+  geen profielbestand van een ander programma gebruikt.
+- Nagekeken met een tweede lezer (Pillow/LittleCMS): beide profielen worden herkend (`RGB`, `GRAY`), en een omzetting van het profiel naar het
+  ingebouwde sRGB geeft hooguit 1 trap verschil op 255 (afronding).
+- Het beeld zelf verandert niet; alleen wat een programma ervan denkt. De tests (`every_file_carries_the_profile...`) controleren dat elk
+  bestandstype het juiste profiel draagt.
 
 ## Vlakke TIFF (voor het printen)
 
 Naast de PSD (of in plaats ervan) schrijft een omzetting een **vlakke TIFF**: het eindresultaat zoals de PSD het samengevoegd toont,
 dus mét retouch, burn & dodge en alle correcties, maar zonder lagen. Het bestand komt in `tiff/<naam>.tif` naast de negatieven.
 - **16-bit RGB**, ook voor een zwart-wit beeld (drie gelijke kanalen): het printprogramma van de gebruiker leest een 16-bit TIFF met
-  één grijs kanaal niet, wel RGB. Wil je toch één grijs kanaal, kies dan *Kanalen: Grijs* (opdrachtregel: `--tiffgrijs`). Er zit geen
-  kleurprofiel en geen resolutie in het bestand, net als in de PSD.
+  één grijs kanaal niet, wel RGB. Wil je toch één grijs kanaal, kies dan *Kanalen: Grijs* (opdrachtregel: `--tiffgrijs`). Het bestand draagt
+  het sRGB-profiel (bij één kanaal een grijs profiel met dezelfde curve); er zit geen resolutie in, net als in de PSD.
 - Standaard **ZIP** (Adobe Deflate), dat werkt in het printprogramma van de gebruiker (kleur, 16-bit). **LZW** en **geen** compressie
   zijn ook te kiezen. Alle drie verliezen niets. Een kleurenbeeld van 4118 x 2738 px: 68 MB onverpakt, 53 MB met ZIP; filmkorrel pakt
   slecht in, en LZW wordt zelfs groter dan onverpakt. Een zwart-wit beeld als RGB is ongeveer 1,3 keer zo groot als als grijs kanaal.
@@ -715,7 +844,7 @@ dus mét retouch, burn & dodge en alle correcties, maar zonder lagen. Het bestan
 ## Filmbasis: de zwartpunt van de conversie
 
 Het zwart (de nul) van een negatief is de **blanke film**: het onbelichte negatief, zoals dat tussen twee foto's of langs de rand ligt. Programma's als
-Negative Lab Pro, NegaDoctor en NegPy laten je die waarde met de hand kiezen; ze is voor een hele film dezelfde. Wat negconvert doet:
+Negative Lab Pro, NegaDoctor en NegPy laten je die waarde met de hand kiezen; ze is voor een hele film dezelfde. Wat BWConvert doet:
 - Per negatief zoekt het zelf een stuk blanke film (de filmrand of de opening van de houder) en neemt dat als zwartpunt. Lukt dat niet, dan neemt
   het de dunste 0,3 % van het beeld zelf, en dat is niet de filmbasis. In het venster staat onder *Voor de conversie (meting)* welke van de twee
   het is, met de gemeten waarde.
@@ -741,6 +870,41 @@ Negative Lab Pro, NegaDoctor en NegPy laten je die waarde met de hand kiezen; ze
 - **Let op**: de lichtste waarde van een beeld is de film plus de dunste schaduw. Bij een film met verschillend belichte negatieven (in Blad_54 liggen de lichtste
   waarden meer dan twee stops uiteen) is het lichtste van alle negatieven dus de beste schatting van de filmbasis, maar nog steeds een ondergrens.
 - Met een filmbasis telt de conversie op de zwartpunt niets af (zwart is het onbelichte film); de wit-, de contrast- en de zone-instellingen blijven.
+
+## Zwart-wit film: de kanalen gelijktrekken (neutraal in kleur)
+
+Een zwart-wit negatief is van zilver, en zilver is grijs. Scan je het met een kleurencamera, dan ziet elk kanaal (rood, groen, blauw) hetzelfde beeld,
+alleen met een iets andere dichtheid: na aftrek van de filmbasis was op een eigen negatief (Sony ILCE-7CR, koud licht) D(rood) = 0,991 x D(groen) en D(blauw) =
+1,014 x D(groen), vast over het hele beeld. Het vinkje **Zwart-wit film: kanalen
+gelijktrekken op de filmbasis** (tabblad *Conversie*, bij *Voor de conversie (meting)*; `--mono` en `--geenmono`; standaard **aan**) doet daarmee twee dingen:
+- **Neutraal in kleur.** Het programma schat die verhoudingen uit het beeld zelf (een lijn door de oorsprong over blokken van 6 x 6 pixels met een
+  dichtheid tussen 0,15 en 1,3; minstens 3000 blokken; blijft de spreiding boven 0,30 of vallen de verhoudingen buiten 0,8 tot 1,25, dan wordt er niets
+  veranderd) en schrijft één transmissie naar alle drie de kanalen. De filmbasis blijft zoals ze was. De uitvoer is daardoor ook in kleur
+  exact neutraal: het grootste verschil tussen de kanalen was 0,004 op 255, en het grijze resultaat bleef vrijwel gelijk (gemiddeld 0,45 op 255 verschil).
+  Het kiezen van de filmbasis zet zo ook meteen de kleurtemperatuur goed; er is geen witbalans meer te kiezen.
+- **Rustiger.** De drie kanalen worden gemiddeld met gewichten naar het aantal fotosites en het licht (rood : groen : blauw ongeveer 1 : 2 : 1 maal de
+  filmbasis). Dat geeft 0,742 % ruis tegen 0,832 % voor Rec.709-helderheid op de ruwe waarden, bijna 11 % minder.
+- Zet het uit voor kleurenfilm: het vinkje kijkt niet naar de film, alleen naar het beeld. Heeft een beeld te weinig bereik of te weinig bruikbare blokken
+  (een plat of leeg negatief) of is er geen bruikbare filmbasis bekend, dan verandert er niets. In het logboek staat "kanalen gelijkgetrokken (rood 0,991, blauw 1,014 x groen)".
+- De berekening staat in `mono.rs` (5 tests: de verhoudingen worden teruggevonden, een vlak of wild beeld geeft geen schatting, de kanalen zijn gelijk en de
+  filmbasis ongewijzigd, het gemiddelde is rustiger dan groen alleen, een onbruikbare basis verandert niets) en in `lib.rs` (een test dat zilver in kleur
+  neutraal is: spreiding hooguit 256 van 65535 met het vinkje, meer dan 4 keer zoveel zonder).
+- **Let op**: dit verandert bestaande resultaten een heel klein beetje (het grijze beeld ruim 0,4 op 255). Wil je een oud resultaat precies terug, gebruik dan `--geenmono`.
+
+## Controle van de scanbelichting
+
+Een goede scan is zo licht als de sensor aankan zonder dat de filmbasis (het lichtste van het negatief) overbelicht: dan is de ruis het kleinst en gaat er
+geen licht verloren. BWConvert meet dat voor je, bij elke scan, en zegt er iets over onder *Filmbasis* in het venster (en op de opdrachtregel met
+`bwconvert scancontrole BESTAND|MAP [--filmbasis R,G,B] [--lichtveld NAAM]`):
+- Het meet het niveau van de filmbasis (het helderste kanaal) ten opzichte van de volle schaal van de sensor, en welk deel van het kader overbelicht is.
+- Het doel is 85 % van de volle schaal. Boven 95 % ("te licht") loop je kans op afknippen, onder 60 % ("donker") laat je ruis liggen. Meer dan 0,05 % van
+  het kader op de volle schaal is een waarschuwing.
+- Het advies is in derde stops en in de stappen van je camera: bijvoorbeeld "Filmbasis op 49 % van de volle schaal (1,0 stop onder vol)... 0,7 stop langer
+  belichten (1/30 s naar 1/20 s) ... 21 % minder ruis". De ruiswinst is 1 - 2^(-stops/2). 
+- De lichtbak van de Valoi easy120 is niet te dimmen: je stelt de belichtingstijd of het diafragma bij, niet het licht.
+- Het is een meting van de scan zoals de camera hem opnam: het advies is voor de volgende scan, de huidige is al gemaakt. Er moet een filmbasis bekend zijn
+  (gekozen of in de blanke film rond het beeld gevonden).
+- De berekening staat in `scancheck.rs` (5 tests).
 
 ## Zwartniveau voor de printer (optioneel)
 
@@ -781,7 +945,7 @@ conversie, na de tooncurve, de zones en burn & dodge, een **zwartniveau**: schui
 ## Contrast tot ±100
 
 - De schuif **Contrast** (tabblad Licht) en **Contrast (papiergraad)** (Burn & Dodge, per selectie) lopen van −100 tot +100. De conversie
-  zelf gaat tot ±50; wat daarboven komt (de laatste 50) is dezelfde S-curve, in negconvert zelf, als onderdeel van de conversie en vóór
+  zelf gaat tot ±50; wat daarboven komt (de laatste 50) is dezelfde S-curve, in BWConvert zelf, als onderdeel van de conversie en vóór
   de zones. De curve in "Toon en licht" toont dat mee. Op de opdrachtregel: `--contrast` tot ±100.
 - Een zoneschuif laat bij het slepen niet meer de kleur van die zone op het beeld zien: je ziet direct het effect van de correctie. De
   zonekleuren zet je zelf aan en uit met de balk "Zones" onder het beeld.
@@ -790,7 +954,7 @@ conversie, na de tooncurve, de zones en burn & dodge, een **zwartniveau**: schui
 
 - De openbare B+W-handleiding van Negative Lab Pro raadt als beginpunt voor zwart-wit **Linear + Gamma** aan: een gammacurve die gelijk is
   aan die van zwart-wit fotopapier en de gamma van de film omkeert. De pagina noemt geen getal.
-- negconvert heeft dit profiel nu, direct onder Linear in de lijst (`linear_gamma`, commando: `--tone linear_gamma`). Het is de gewone Linear
+- BWConvert heeft dit profiel nu, direct onder Linear in de lijst (`linear_gamma`, commando: `--tone linear_gamma`). Het is de gewone Linear
   met daarbovenop de gamma van het papier: het licht van de omgezette positief tot de macht *papiergamma*, zodat zwart en wit blijven staan
   en de middentonen en schaduwen donkerder en contrastrijker worden. De schuif **Papiergamma** (1,0 = geen, tot 2,0; commando:
   `--papiergamma X`) staat onder de tooncurve zodra het profiel actief is. Ik heb 1,15 als standaard gekozen (op een proefbeeld zakt de
@@ -829,7 +993,7 @@ conversie, na de tooncurve, de zones en burn & dodge, een **zwartniveau**: schui
 - De **dichtheid van het negatief** bepaalt het licht op het papier; de printdichtheid volgt een S-kromme met een zachte voet en
   schouder, van papierwit tot een diepste zwart van 2,1. De **ISO R** van de gradatie zegt hoeveel dichtheidsverschil van het negatief
   daartussen past: 00 = 180, 0 = 160, 1 = 130, 2 = 110, 3 = 90, 4 = 60, 5 = 40 (Ilford, technisch blad van MULTIGRADE IV RC); de halve
-  gradaties liggen ertussenin. De vorm van de kromme, de diepste zwarting en het vaste punt zijn keuzes van negconvert, niet gemeten
+  gradaties liggen ertussenin. De vorm van de kromme, de diepste zwarting en het vaste punt zijn keuzes van BWConvert, niet gemeten
   aan papier: een echte afdruk kan afwijken, en een camerascan meet een negatief anders dan een vergroter.
 - De **belichting volgt per negatief uit het beeld**: het midden van zijn dichtheidsbereik komt bij elke gradatie op printdichtheid 0,6
   (136 van 255). Een andere gradatie verandert dus het contrast en laat de middentoon staan; **Belichting** maakt lichter (+) of donkerder
@@ -858,6 +1022,14 @@ conversie, na de tooncurve, de zones en burn & dodge, een **zwartniveau**: schui
   Linear + Gamma (zonder verscherpen, op volle grootte) was het beeld, met dezelfde tonen, niet van elkaar te onderscheiden. Wel oogt
   Multigrade soms zachter: het beeld is meestal lichter, en dicht bij papierwit drukt de schouder van de kromme de korrel en fijne
   tekening in de lichten samen. Belichting omlaag of een andere gradatie brengt die tekening terug.
+- **Zachte aanloop in de lichten** (optioneel; schuif onder de gradatie, `--papierzacht X` met X van 0 tot 1; standaard 0): echt papier loopt
+  langzamer op uit papierwit dan het diept in het zwart. De kromme was symmetrisch (een logistische S); met de schuif wordt ze `D_MAX x (1 + e^-x)^-v`
+  met v = 1 - 0,4 x schuif: de weg omhoog uit papierwit wordt langer en zachter, de weg het zwart in korter. Op het papier zelf blijven de gradatie (het bereik,
+  de ISO R) en het ankerpunt (printdichtheid 0,6) waar ze waren. Wat je in het beeld ziet hangt af van *zwart en wit vast*. Zonder: de schaduwen worden dieper
+  (op vier negatieven ongeveer 7 grijsniveaus van de 255), de lichten iets donkerder, de middentoon blijft ongeveer staan. Met: de twee uiteinden worden opnieuw
+  op zwart en wit gelegd, de schaduwen blijven ongeveer en de middentoon wordt 0 tot 6 grijsniveaus lichter. Met 0 is het beeld het oude (grootste verschil
+  0,004 grijsniveau). Test: bij elke gradatie en elke stand blijft het bereik en het ankerpunt gelijk, en de weg terug (`exposure_for`) klopt.
+  Dit is een keuze van BWConvert, niet gemeten aan papier.
 - De berekening staat in `paper.rs`.
 
 ## Papier voor de hele film: zwart en wit vast, gradatie en helderheid automatisch
@@ -876,6 +1048,9 @@ seconden per negatief, met een voortgangsbalk en *Stoppen*) en stelt per negatie
 - **De gradatie** volgens de regel van Ilford voor het bereik van zwart tot wit (de ISO R die het dichtst bij 100 keer het bereik ligt: het getal
   dat onder de gradatieschuif staat).
 - **De Helderheid** (Brightness) die de middentoon van het beeld (de mediaan) op middengrijs zet, zone V: 18 % van het licht, 118 van 255.
+  **Lichter maken doet het voorstel tot hooguit +20** (`AUTO_BRIGHTNESS_MAX`): een donker beeld zou anders +40 tot +90 krijgen, en dat tilt de
+  schaduwen zo ver op dat een afdruk op een zachte gradatie flets wordt. Een donker beeld blijft dus onder middengrijs. Donkerder maken heeft
+  die grens niet, en met de hand loopt de schuif gewoon door.
   **De lucht telt niet mee.** Is er veel lucht in het beeld, dan is de mediaan van het hele beeld de lichte middentoon van de lucht, en zou
   een Helderheid voor middengrijs het hele beeld donker maken, de lucht grijs. Daarom wordt de lucht herkend (het gladde deel dat aan de
   bovenkant van het beeld hangt: dezelfde herkenning als *Lucht automatisch selecteren* bij Burn & Dodge) en telt alleen het land mee voor
@@ -888,8 +1063,14 @@ seconden per negatief, met een voortgangsbalk en *Stoppen*) en stelt per negatie
   veranderen niet. Een groot glad vlak aan de bovenkant telt ook als lucht (de onscherpe achtergrond van Film_01-36, een portret, voor 44 %);
   dan bepaalt het gezicht de middentoon, wat daar ook goed werkt.
   Helderheid is een curve met zwart en wit vast, geen verschuiving: ze verplaatst alleen de tonen ertussen. Is de middentoon ver van het
-  midden (een heel licht of donker beeld), dan haalt de schuif de rand (−100 of +100) en komt de middentoon er niet helemaal. Bij Multigrade loopt
+  midden, dan haalt het voorstel zijn grens (+20 bij een donker beeld, −100 bij een heel licht beeld) en komt de middentoon er niet helemaal. Bij Multigrade loopt
   Helderheid van −100 tot +100 (bij de andere profielen van −50 tot +50, zoals de motor van LightCraft); waarden tot ±50 zijn zoals ze waren.
+- **Helderheid alleen uit delen met detail** (optioneel; vinkje *Helderheid voorstellen alleen uit delen met detail*, `detail_middle`; standaard uit): een
+  vlak deel (een heldere lucht, een muur, een zwarte achtergrond) zegt niets over de tonen van het beeld en trekt de middentoon naar zich toe. Met het
+  vinkje tellen alleen vierkantjes van 16 x 16 monsters mee waarvan de vier kwarten meer dan 0,05 in dichtheid verschillen; heeft minder dan 10 % van de
+  vierkantjes detail (een mistig of leeg beeld), dan telt alles mee, zoals voorheen. Op tien negatieven van Blad_52 verschoof de middentoon gemiddeld 0,02 D
+  (een kwart stop), hooguit 0,06 D; de voorgestelde Helderheid verschoof bij de zeven negatieven waar ze niet tegen de rand zat 0,5 tot 12 punten, naar beide kanten. Dat is te weinig om het standaard aan te zetten; probeer het bij
+  een film met veel vlak beeld.
 - **De Belichting** maakt nog steeds alles lichter of donkerder: dan schuift de hele afdruk langs zwart en wit, die dan niet meer op hun plaats
   liggen (de lichten knippen af, of het zwart komt boven nul).
 

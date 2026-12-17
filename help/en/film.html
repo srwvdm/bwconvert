@@ -3,15 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>negconvert help: Film</title>
+<title>BWConvert help: Film</title>
 <link rel="stylesheet" href="../stijl.css">
 </head>
 <body>
-<header class="top"><div class="in"><a class="site" href="index.html">negconvert help</a><nav><a href="index.html">Start</a><a href="../nl/film.html">Nederlands</a></nav></div></header>
+<header class="top"><div class="in"><a class="site" href="index.html">BWConvert help</a><nav><a href="index.html">Start</a><a href="../nl/film.html">Nederlands</a></nav></div></header>
 <main>
 <h1>Film</h1>
 <p class="lead">The first tab is for what you know about the whole film. It holds for the whole folder, not for one picture.</p>
-<h2>Shooting</h2>
+<h2>Film or digital</h2>
+<p>At the top you choose what is in the folder: <strong>Film (scanned negatives)</strong> or <strong>Digital (photos from the camera)</strong>. The choice is kept with the folder. With digital every photo first becomes a soft 'negative' and then goes through the same program: Multigrade, the sliders, the zones, Burn &amp; Dodge and Retouch work as with film. What only belongs to film (film base, finding the frame, light field, development) is gone, and <a href="light.html">Adjust</a> gets <strong>Digital photo</strong> with development, white balance and color filters. Camera raws only (DNG, ARW, RW2, NEF, RAF, CR2, CRW, PEF), no JPG or TIFF.</p>
+<h2>From the photos (digital)</h2>
+<p>With digital photos you do not have to fill in camera, lens or date: they are read from the raws and shown under <strong>From the photos</strong>, with the date from the first photo to the last. They also go above the contact sheet. With every photo, under its file name, it says when and how it was taken: date, focal length, aperture, shutter speed and ISO, as far as the camera wrote it down (a lens without contacts has no name). What the maker keeps in its own corner of the file, like the lens of a Pentax or a Nikon, BWConvert reads with Exiv2, which most Linux computers already have. If it should say something else, type it under <strong>Fill in yourself</strong>; empty is what the photos say.</p>
+<h2>Shooting (film)</h2>
 <ul>
 <li><strong>Camera</strong>, <strong>Film</strong> and <strong>Film format</strong> (for example <em>135</em>, <em>6x4.5</em>, <em>6x7</em>) and the <strong>Date</strong> (usually year and month).</li>
 <li>The <strong>Choose</strong> button next to a field shows what you filled in before, so you do not type it again.</li>
@@ -24,10 +28,8 @@
 <p>Everything is kept at once in <code>film-info.json</code> in the folder.</p>
 <h2>The film format does more than a note</h2>
 <p>The format decides the shape of the frame: a 135 negative is 2:3, a 6x4.5 is 3:4, a 6x6 is 1:1, a 6x7 and a 4x5 are 4:5 and a 6x9 is 2:3. If the program found one side of the frame and not the other well, the format gives the frame its shape. It is the same field as <em>Format</em> on <a href="frame.html">Frame</a>. Set it right: with 135 on a 6x7 film the frame is squeezed into the shape 2:3.</p>
-<h2>Color (only when you switch it on)</h2>
-<p>At the bottom there can be a block <strong>Color</strong> with the <strong>preset</strong> and the choice <strong>Grey / Color</strong> for the whole film. By default a film is black and white and the block is not there. To use color, switch on <strong>Show color on the Film tab</strong> under <a href="settings.html">Settings</a>. If a negative of the film is already in color, the block always stays visible, so that you can set it back.</p>
 <div class="pager"><a href="general.html">&larr; Getting started</a><a href="frame.html">Frame &rarr;</a></div>
 </main>
-<footer class="bot"><div class="in">negconvert: this help belongs to the version of the program you opened it from.</div></footer>
+<footer class="bot"><div class="in">BWConvert: this help belongs to the version of the program you opened it from.</div></footer>
 </body>
 </html>

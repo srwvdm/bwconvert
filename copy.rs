@@ -28,13 +28,14 @@ impl Group {
 }
 
 /// The groups, in the order of the window.
-pub const GROUPS: [Group; 11] = [
+pub const GROUPS: [Group; 12] = [
     Group { name: "Spiegelen en draaien", about: "Horizontaal spiegelen en draaien", name_en: "Mirror and rotate", about_en: "Mirror horizontally and rotate", keys: &["flip", "rot"], standard: true },
     Group { name: "Lenscorrectie", about: "Lens van de scan, kleurfout", name_en: "Lens correction", about_en: "Scanning lens, color fringing", keys: &["lens_on", "lens", "lens_ca"], standard: true },
-    Group { name: "Film en uitvoer", about: "Preset, grijs of kleur, tooncurve, gradatie (ook of zwart en wit vastliggen), zwartclip en witclip, meetrand, filmbasis, en of de PSD met lagen wordt geschreven", name_en: "Film and output", about_en: "Preset, grey or color, tone curve, grade (and whether black and white are fixed), black and white clip, measuring border, film base, and whether the PSD gets layers", keys: &["preset", "gray", "tone", "paper_gamma", "grade", "fixed_ends", "gamma_grade", "white_clip", "black_clip", "border", "film_base", "format_ratio", "dodge_layers"], standard: true },
+    Group { name: "Lichtveld", about: "Het lichtveld (flatfield) van de film", name_en: "Light field", about_en: "The film's light field (flat field)", keys: &["flat", "keystone"], standard: true },
+    Group { name: "Film en uitvoer", about: "Preset, tooncurve, gradatie (ook of zwart en wit vastliggen), zwartclip en witclip, meetrand, filmbasis, en of de PSD met lagen wordt geschreven", name_en: "Film and output", about_en: "Preset, tone curve, grade (and whether black and white are fixed), black and white clip, measuring border, film base, and whether the PSD gets layers", keys: &["preset", "gray", "tone", "paper_gamma", "paper_soft", "detail_middle", "grade", "fixed_ends", "gamma_grade", "white_clip", "black_clip", "border", "film_base", "mono", "format_ratio", "dodge_layers"], standard: true },
     Group { name: "Licht en toon", about: "Belichting, helderheid, contrast, schaduwen, lichten, witten, zwarten, fade, glow, soft highs en lows, zwartniveau", name_en: "Light and tone", about_en: "Exposure, brightness, contrast, darks, lights, whites, blacks, fade, glow, soft highs and lows, black level", keys: &["exposure", "brightness", "contrast", "darks", "lights", "whites", "blacks", "fade", "glow", "soft_highs", "soft_lows", "black_level"], standard: true },
     Group { name: "Zones", about: "De zonesschuiven en hun veer", name_en: "Zones", about_en: "The zone sliders and their feather", keys: &["zones", "zone_feather"], standard: true },
-    Group { name: "Kleur", about: "Witbalans, temp, tint, verzadiging, look, kleurbalans van mids, highs en shadows", name_en: "Color", about_en: "White balance, temp, tint, saturation, look, color balance of mids, highs and shadows", keys: &["wb", "auto_neutral", "temp", "tint", "saturation", "look", "presat", "mids", "highs", "highs_range", "lows", "lows_range"], standard: true },
+    Group { name: "Digitale foto", about: "Ontwikkeling, witbalans, waar het grijs uit komt en de kleurfilters", name_en: "Digital photo", about_en: "Development, white balance, what the grey is made from and the color filters", keys: &["develop", "wb_mode", "wb_kelvin", "wb_tint", "grey_from", "filter", "wb", "auto_neutral", "temp", "tint", "saturation", "look", "presat", "mids", "highs", "highs_range", "lows", "lows_range"], standard: true },
     Group { name: "Haze, texture en clarity", about: "Haze, texture, clarity en korrel sparen", name_en: "Haze, texture and clarity", about_en: "Haze, texture, clarity and sparing grain", keys: &["haze", "texture", "clarity", "grain_spare"], standard: true },
     Group { name: "Detail", about: "Lokaal contrast en verscherpen", name_en: "Detail", about_en: "Local contrast and sharpening", keys: &["local_contrast", "local_radius", "sharpen", "sharpen_radius", "sharpen_detail", "sharpen_masking"], standard: true },
     Group { name: "Stof en haren (automatisch)", about: "De gevoeligheid van de automatische stof- en haarverwijdering", name_en: "Dust and hairs (automatic)", about_en: "The sensitivity of the automatic removal of dust and hairs", keys: &["dust", "hair"], standard: true },
@@ -45,7 +46,7 @@ pub const GROUPS: [Group; 11] = [
 /// Settings that are not copied at all: what to write is not kept per negative (the export asks for it). Named here so that the
 /// test that every setting is in a group or in this list can tell them from a forgotten one.
 #[cfg(test)]
-pub const NOT_COPIED: [&str; 7] = ["psd", "tiff", "tiff_packing", "tiff_gray", "dng", "jpg", "jpg_quality"];
+pub const NOT_COPIED: [&str; 8] = ["digital", "psd", "tiff", "tiff_packing", "tiff_gray", "dng", "jpg", "jpg_quality"];
 
 /// The flags of the groups that are ticked at first.
 pub fn standard_groups() -> Vec<bool> { GROUPS.iter().map(|g| g.standard).collect() }

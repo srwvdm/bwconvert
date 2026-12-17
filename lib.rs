@@ -15,6 +15,16 @@ mod dust;
 pub mod dustclass;
 pub mod sky;
 mod lens;
+pub mod flatfield;
+pub mod mono;
+pub mod scancheck;
+pub mod framecheck;
+pub mod fieldfit;
+mod icc;
+pub mod digitaal;
+pub mod contactvel;
+pub use digitaal::{GreyFrom, WhiteBalance, default_settings as digital_settings};
+pub use scancheck::ScanCheck;
 mod paper;
 pub use paper::{MAX_BRIGHTNESS, GRADES, DEFAULT_GRADE, advised_grade, grade_index, grade_name, iso_range, parse_grade};
 pub use lens::{LensOptions, apply_with_grid, lens_names, profile_for, WARP_GRID};
@@ -269,6 +279,27 @@ fn find_frame(data: &[[f32; 3]], w: usize, h: usize) -> Option<Frame> {
 
 /// The lit opening of the (opaque) holder in preview pixels (step 5): xl, xr, yt, yb and the tilt.
 fn window_rect(data: &[[f32; 3]], w: usize, h: usize) -> Option<(f32, f32, f32, f32, f32)> {
+    // a holder is rigid: a large estimated tilt is noise on the edges, not a tilted film
+    window_rect_raw(data, w, h).map(|(l, r, t, b, theta)| (l, r, t, b, if theta.abs() > 0.012 { 0.0 } else { theta }))
+}
+
+/// [`window_rect`] with the tilt as it was measured (radians, clockwise), however large.
+pub(crate) fn window_rect_raw(data: &[[f32; 3]], w: usize, h: usize) -> Option<(f32, f32, f32, f32, f32)> {
+    window_edges(data, w, h).map(|e| (e.rect[0], e.rect[1], e.rect[2], e.rect[3], e.theta))
+}
+
+/// The opening of the holder as [`window_rect`] finds it, with what each of the four edges says about the turn.
+pub(crate) struct WindowEdges {
+    /// xl, xr, yt, yb in preview pixels (step 5).
+    pub rect: [f32; 4],
+    /// The tilt as [`window_rect_raw`] gives it (radians, clockwise).
+    pub theta: f32,
+    /// The turn each edge says (radians, clockwise): top, right, bottom, left; None where the edge was hidden by a dark picture edge, so its
+    /// slope is not known.
+    pub turn: [Option<f32>; 4],
+}
+
+pub(crate) fn window_edges(data: &[[f32; 3]], w: usize, h: usize) -> Option<WindowEdges> {
     let step = 5usize;
     let (ow, oh) = (w / step, h / step);
     let g = |x: usize, y: usize| data[(y * step) * w + x * step][1];
@@ -293,20 +324,20 @@ fn window_rect(data: &[[f32; 3]], w: usize, h: usize) -> Option<(f32, f32, f32, 
     let (mut fl, mut fr, mut ft, mut fb) = (fit(&l)?, fit(&r)?, fit(&t)?, fit(&b)?);
     // a dark picture edge can hide the holder's edge for part of its length (detection only ever finds it too late):
     // when most points sit further out than the fitted line, take that outer level (and ignore tilt on that side)
-    let outer = |pts: &[(f32, f32)], line: (f32, f32), low: bool| -> (f32, f32) {
+    let outer = |pts: &[(f32, f32)], line: (f32, f32), low: bool| -> ((f32, f32), bool) {
         let mut v: Vec<f32> = pts.iter().map(|q| q.1).collect();
         v.sort_by(|a, b| a.total_cmp(b));
         let e = if low { v[v.len() / 10] } else { v[v.len() * 9 / 10] };
         let mid = pts.iter().map(|q| q.0).sum::<f32>() / pts.len() as f32;
         let fitted = line.0 + line.1 * mid;
-        if (fitted - e).abs() > 12.0 { (e, 0.0) } else { line }
+        if (fitted - e).abs() > 12.0 { ((e, 0.0), false) } else { (line, true) }
     };
-    fl = outer(&l, fl, true); fr = outer(&r, fr, false); ft = outer(&t, ft, true); fb = outer(&b, fb, false);
+    let (mut tl, mut tr_, mut tt, mut tb) = (true, true, true, true);
+    (fl, tl) = outer(&l, fl, true); (fr, tr_) = outer(&r, fr, false); (ft, tt) = outer(&t, ft, true); (fb, tb) = outer(&b, fb, false);
     let theta = ((ft.1.atan() + fb.1.atan()) / 2.0 + (-fl.1.atan() - fr.1.atan()) / 2.0) / 2.0;
-    // a holder is rigid: a large estimated tilt is noise on the edges, not a tilted film
-    let theta = if theta.abs() > 0.012 { 0.0 } else { theta };
     let (cx, cy) = (ow as f32 / 2.0, oh as f32 / 2.0);
-    Some((fl.0 + fl.1 * cy, fr.0 + fr.1 * cy, ft.0 + ft.1 * cx, fb.0 + fb.1 * cx, theta))
+    let turn = [tt.then(|| ft.1.atan()), tr_.then(|| -fr.1.atan()), tb.then(|| fb.1.atan()), tl.then(|| -fl.1.atan())];
+    Some(WindowEdges { rect: [fl.0 + fl.1 * cy, fr.0 + fr.1 * cy, ft.0 + ft.1 * cx, fb.0 + fb.1 * cx], theta, turn })
 }
 
 /// Fallback when the frame's own edge can't be told from its picture (thin negatives): the holder's opening, trimmed by
@@ -485,6 +516,12 @@ pub struct Settings {
     pub zone_feather: f32,
     /// The gamma of the paper for the tone profile "linear_gamma" (the default for a grey result): 1.0 = none.
     pub paper_gamma: f32,
+    /// How soft the toe of the Multigrade paper is, 0..1 (see [`paper::print_density_soft`]): 0 is the symmetric curve this program started with (with ends fixed the middle tone of the print moves a little with it); more
+    /// makes the way up from paper white longer and gentler, as on a real paper, with the range of the grade and the middle tone where they were.
+    pub paper_soft: f32,
+    /// The middle tone for the proposed Brightness is taken from the parts of the picture with detail only, not from flat ones too (see [`detail_mask`]).
+    /// Off: every part counts, except the sky (as it always was).
+    pub detail_middle: bool,
     /// The grade of the paper of the tone profile "multigrade": -1 for 00, else 0 to 5 in halves (see [`GRADES`]).
     pub grade: f32,
     /// Multigrade with the ends fixed (see [`paper::Print::new`]): the film base (the film's own, so it must be known) is black and the
@@ -583,6 +620,19 @@ pub struct Settings {
     pub lens: Option<String>,
     /// Remove lateral colour fringing of the scanning lens.
     pub lens_ca: bool,
+    /// The light field (flat field) of the scan: the name of a recording of the light alone, made into a map of gains with
+    /// [`flatfield::make_from_file`] and kept in `~/.config/negconvert/lichtveld`. The scan is multiplied with it, in linear light, so the
+    /// unevenness of the light box and the lens' vignetting are gone before the conversion. None = off. Like the lens it is one choice for
+    /// the whole film. With a light field the lens profile's vignetting correction is left out (the recording holds it already).
+    pub flat: Option<String>,
+    /// With a light field: make the scan straight in perspective as well. The opening of a film holder is a rectangle, so when its edges do not
+    /// run parallel in the recording of the light, the camera does not stand square to the holder; the scan is then put right with the same
+    /// perspective (see [`flatfield::Geometry::keystone`]), in the pass of the lens correction. Off by default: it trusts the window to be a true
+    /// rectangle, and it resamples the scan.
+    pub keystone: bool,
+    /// Black-and-white film: the three channels of the scan show one silver image, so they are made to agree on the film base (see [`mono`]):
+    /// the picture is neutral in colour too, whatever the light, and the mix of the channels is quieter. Off for colour film.
+    pub mono: bool,
     /// Colour balance (red, green, blue; -50..50) of the mid-tones, highlights and shadows, and how far the last two reach.
     pub mids: [f32; 3],
     pub highs: [f32; 3],
@@ -609,6 +659,19 @@ pub struct Settings {
     /// Korrel sparen, 0..100: takes part of the effect of Texture and Clarity off detail as small as film grain (not in LightCraft).
     /// 0 = off, the result is LightCraft's.
     pub grain_spare: f32,
+    /// A digital photo (a camera raw) instead of a scan of a negative: it is made into a negative when it is cut out (see [`digitaal`]).
+    /// The folder says which of the two it holds ([`FilmInfo::digitaal`]).
+    pub digital: bool,
+    /// How a digital photo is "developed", -100..100: 0 is a softly developed film, +38 about a normal one, +100 hard.
+    pub develop: f32,
+    /// The white balance of a digital photo, and the temperature (K) and tint of [`WhiteBalance::Custom`].
+    pub wb_mode: WhiteBalance,
+    pub wb_kelvin: f32,
+    pub wb_tint: f32,
+    /// What the grey of a digital photo is made from.
+    pub grey_from: GreyFrom,
+    /// The colour filter sliders of a digital photo, -100..100: cyan-red, green-magenta, yellow-blue.
+    pub filter: [f32; 3],
 }
 
 /// The tone profile a negative starts with: black and white on the model of Multigrade paper (colour output: the preset's own).
@@ -619,11 +682,12 @@ pub const DEFAULT_JPG_QUALITY: u8 = 90;
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { crop: None, dust: None, hair: None, dodge: Vec::new(), zones: [0.0; 11], zone_feather: 70.0, paper_gamma: 1.15, grade: DEFAULT_GRADE, fixed_ends: false, gamma_grade: DEFAULT_GRADE, edge: 3.0, dodge_layers: true, psd: true, tiff: false, tiff_packing: TiffPacking::Zip, tiff_gray: false, dng: false, jpg: false, jpg_quality: DEFAULT_JPG_QUALITY, spots: Vec::new(), flip: true, rot: 0, gray: true, right: false, preset: "Standard".into(), exposure: 0.0, brightness: 0.0, contrast: 0.0, darks: 0.0,
+        Self { paper_soft: 0.0, detail_middle: false, crop: None, dust: None, hair: None, dodge: Vec::new(), zones: [0.0; 11], zone_feather: 70.0, paper_gamma: 1.15, grade: DEFAULT_GRADE, fixed_ends: false, gamma_grade: DEFAULT_GRADE, edge: 3.0, dodge_layers: true, psd: true, tiff: false, tiff_packing: TiffPacking::Zip, tiff_gray: false, dng: false, jpg: false, jpg_quality: DEFAULT_JPG_QUALITY, spots: Vec::new(), flip: true, rot: 0, gray: true, right: false, preset: "Standard".into(), exposure: 0.0, brightness: 0.0, contrast: 0.0, darks: 0.0,
             tone: Some(DEFAULT_TONE.into()), lights: 0.0, whites: 0.0, blacks: 0.0, fade: 0.0, glow: 0.0, soft_highs: 0.0, soft_lows: 0.0, white_clip: 0.0, black_clip: 0.0, black_level: DEFAULT_BLACK_LEVEL, film_base: None, format_ratio: None,
-            wb: "as_is".into(), auto_neutral: true, temp: 0.0, tint: 0.0, saturation: 0.0, look: None, border: None, presat: None, lens_on: true, lens: None, lens_ca: true,
+            wb: "as_is".into(), auto_neutral: true, temp: 0.0, tint: 0.0, saturation: 0.0, look: None, border: None, presat: None, lens_on: true, lens: None, lens_ca: true, flat: None, keystone: false, mono: true,
             mids: [0.0; 3], highs: [0.0; 3], highs_range: 30.0, lows: [0.0; 3], lows_range: 30.0,
-            local_contrast: 0.0, local_radius: 1.0, sharpen: 0.0, sharpen_radius: 1.0, sharpen_detail: 25.0, sharpen_masking: 0.0, haze: 0.0, texture: 0.0, clarity: 0.0, grain_spare: 0.0 }
+            local_contrast: 0.0, local_radius: 1.0, sharpen: 0.0, sharpen_radius: 1.0, sharpen_detail: 25.0, sharpen_masking: 0.0, haze: 0.0, texture: 0.0, clarity: 0.0, grain_spare: 0.0,
+            digital: false, develop: 0.0, wb_mode: WhiteBalance::Camera, wb_kelvin: 5500.0, wb_tint: 0.0, grey_from: GreyFrom::Eye, filter: [0.0; 3] }
     }
 }
 
@@ -663,14 +727,17 @@ pub fn tone_names() -> Vec<&'static str> {
 pub fn wb_names() -> Vec<&'static str> { WbPreset::ALL.iter().map(|(_, n)| *n).collect() }
 pub fn look_names() -> Vec<&'static str> { Look::ALL.iter().map(|(_, n)| *n).collect() }
 
+/// The camera raws that are read, as film scans and as digital photos.
+pub const RAW_TYPES: [&str; 8] = ["dng", "arw", "rw2", "nef", "raf", "cr2", "crw", "pef"];
+
 pub fn is_negative_file(p: &Path) -> bool {
     // a DNG that negconvert wrote itself (`-positief` after the name, see [`dng_path`]) is a positive: when the output folder is the
     // folder of the scans it must not be taken for a negative on the next run
     let own_output = p.file_stem().and_then(|s| s.to_str()).is_some_and(|s| s.to_lowercase().ends_with("-positief"));
-    !own_output && p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("dng") || e.eq_ignore_ascii_case("arw") || e.eq_ignore_ascii_case("rw2"))
+    !own_output && p.extension().and_then(|e| e.to_str()).is_some_and(|e| RAW_TYPES.iter().any(|t| e.eq_ignore_ascii_case(t)))
 }
 
-/// The DNG / ARW / RW2 files of a folder, sorted by name.
+/// The camera raws of a folder, sorted by name.
 pub fn film_files(dir: &Path) -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = std::fs::read_dir(dir).map(|r| r.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.is_file() && is_negative_file(p)).collect()).unwrap_or_default();
     v.sort();
@@ -739,6 +806,15 @@ pub fn settings_file(dir: &Path) -> PathBuf { dir.join("negconvert-instellingen.
 /// [`clip_fraction`]), so the picture stays as it was. Before version 6 a negative without a tone profile in the file had
 /// "Linear + Gamma"; it keeps that, while [`DEFAULT_TONE`] is for negatives without saved settings.
 pub fn load_settings(dir: &Path) -> std::collections::HashMap<String, Settings> {
+    let mut all = read_settings(dir);
+    // the folder says whether it holds scans of film or digital photos; and the result is always black and white (settings saved when
+    // there still was colour output get it too)
+    let digital = load_film_info(dir).digitaal;
+    for s in all.values_mut() { s.digital = digital; s.gray = true; }
+    all
+}
+
+fn read_settings(dir: &Path) -> std::collections::HashMap<String, Settings> {
     let Some(mut file) = std::fs::read(settings_file(dir)).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()) else { return Default::default() };
     // version 5: what is written (PSD, TIFF and how) is chosen in the window when converting and no longer kept per negative; what
     // earlier versions saved of it was only a default or a test, so it is dropped
@@ -776,7 +852,8 @@ pub fn save_settings(dir: &Path, all: &std::collections::HashMap<String, Setting
     #[derive(serde::Serialize)]
     struct File<'a> { versie: u32, negatieven: std::collections::BTreeMap<&'a String, &'a Settings> }
     let default = Settings::default();
-    let negatieven: std::collections::BTreeMap<&String, &Settings> = all.iter().filter(|(_, s)| **s != default).collect();
+    let photo = digitaal::default_settings();
+    let negatieven: std::collections::BTreeMap<&String, &Settings> = all.iter().filter(|(_, s)| **s != default && **s != photo).collect();
     let target = settings_file(dir);
     if negatieven.is_empty() && !target.exists() { return Ok(()); }
     let json = serde_json::to_vec_pretty(&File { versie: 6, negatieven }).map_err(|e| trf!("instellingen opslaan mislukt: {e}", "saving the settings failed: {e}"))?;
@@ -807,6 +884,8 @@ pub struct FilmInfo {
     pub opmerkingen: String,
     /// The film base picked by hand for the whole film (scan values, linear light); see [`Settings::film_base`].
     pub film_base: Option<[f32; 3]>,
+    /// This folder holds digital photos, not scans of negatives.
+    pub digitaal: bool,
 }
 
 pub fn film_info_file(dir: &Path) -> PathBuf { dir.join("film-info.json") }
@@ -887,7 +966,7 @@ pub fn remember_gear(info: &FilmInfo) -> GearHistory {
 }
 
 /// The lens settings of a negative, as [`LensOptions`].
-pub fn lens_options(s: &Settings) -> LensOptions { LensOptions { on: s.lens_on, lens: s.lens.clone(), ca: s.lens_ca } }
+pub fn lens_options(s: &Settings) -> LensOptions { LensOptions { on: s.lens_on, lens: s.lens.clone(), ca: s.lens_ca, persp: None } }
 
 /// A developed scan: linear camera RGB.
 pub struct Scan {
@@ -900,6 +979,16 @@ pub struct Scan {
     pub lens_note: String,
     /// The lens' vignetting correction, applied when the picture is cut out (see `lens::apply`).
     pub gain: Option<std::sync::Arc<lightcraft_pipeline::optics::Warp>>,
+    /// The light field (see [`Settings::flat`]), applied when the picture is cut out, like the vignetting above (the frame is searched on the
+    /// scan as it is). Its gains are shares of the frame, so it fits a scan of any size of the same shape.
+    pub flat: Option<std::sync::Arc<flatfield::LightField>>,
+    /// The perspective the scan was made straight with (see [`Settings::keystone`]): the light field is then laid over it the same way.
+    pub keystone: Option<lightcraft_geom::Homography>,
+    /// How the window of the holder on this scan lies against the one in the light field (see [`fieldfit`]); None without a light field, or when the
+    /// holder's opening is not found on the scan.
+    pub flat_fit: Option<fieldfit::FieldFit>,
+    /// A digital photo, with what is needed to make a negative of it (see [`digitaal`]); None for a scan of film.
+    pub digital: Option<std::sync::Arc<digitaal::Source>>,
 }
 
 /// What one negative of a film measures at the two ends of its range (scan values, linear light): the lightest part of its picture, the
@@ -932,7 +1021,8 @@ impl FilmLevels {
 /// Measures one negative for the levels of its film: the scan reduced and cut out (its own picture area), measured with its border and
 /// clips. The lightest value is the higher of what the picture shows and the clear film the frame finder saw round it.
 pub fn measure_frame(path: &Path, s: &Settings) -> Result<FrameLevels, String> {
-    let scan = load(path)?;
+    let mut scan = load(path)?;
+    apply_flat(&mut scan, s);
     let f = scan.w.max(scan.h).div_ceil(1600).max(2);
     let small = shrink_scan(&scan, f);
     drop(scan);
@@ -957,6 +1047,39 @@ pub struct PaperMeasure { pub range: f32, pub median: f32, pub blank: bool, pub 
 /// [`SKY_LAND_MIN`] of it is land (a picture that is all sky has no land to set the middle by).
 const SKY_MIN: f32 = 0.05;
 const SKY_LAND_MIN: f32 = 0.08;
+
+/// Parts of a picture count as having detail when the four quarters of a [`DETAIL_SECTOR`] square differ by more than this (log density);
+/// grain, averaged over the blocks the middle tone is measured on, stays well under it.
+pub const DETAIL_SPAN: f32 = 0.05;
+/// The side of the squares the detail is judged on, in samples (of the reduced picture the middle tone is measured on).
+pub const DETAIL_SECTOR: usize = 16;
+/// With less than this share of the squares having detail (a foggy or empty picture) every part counts.
+const DETAIL_MIN_SHARE: f32 = 0.10;
+
+/// For every sample of a `w` x `h` grid of densities: whether it lies in a square with detail (see [`DETAIL_SPAN`]). A flat wall, a clear
+/// sky or a black background says nothing about the tones of the picture; counted in, it pulls the middle tone towards itself. `None` when
+/// hardly any part has detail: then there is nothing to choose from.
+pub fn detail_mask(d: &[f32], w: usize, h: usize) -> Option<Vec<bool>> {
+    let q = DETAIL_SECTOR / 2;
+    let mut mask = vec![false; w * h];
+    let (mut passing, mut total) = (0usize, 0usize);
+    for sy in 0..h / DETAIL_SECTOR {
+        for sx in 0..w / DETAIL_SECTOR {
+            let mean = |qx: usize, qy: usize| {
+                let (mut sum, mut n) = (0f32, 0usize);
+                for y in 0..q { for x in 0..q { let v = d[(sy * DETAIL_SECTOR + qy * q + y) * w + sx * DETAIL_SECTOR + qx * q + x]; if v.is_finite() { sum += v; n += 1; } } }
+                (n > 0).then(|| sum / n as f32)
+            };
+            let parts: Vec<f32> = [(0, 0), (1, 0), (0, 1), (1, 1)].iter().filter_map(|(qx, qy)| mean(*qx, *qy)).collect();
+            total += 1;
+            if parts.len() == 4 && parts.iter().cloned().fold(f32::MIN, f32::max) - parts.iter().cloned().fold(f32::MAX, f32::min) > DETAIL_SPAN {
+                passing += 1;
+                for y in 0..DETAIL_SECTOR { for x in 0..DETAIL_SECTOR { mask[(sy * DETAIL_SECTOR + y) * w + sx * DETAIL_SECTOR + x] = true; } }
+            }
+        }
+    }
+    (total > 0 && passing as f32 >= DETAIL_MIN_SHARE * total as f32).then_some(mask)
+}
 
 /// The middle tone of a picture: the median of the densities of `samples` (density, whether it lies in the sky). A picture with much sky
 /// is the picture of the land under it: the sky is the lightest part of the positive and the densest of the negative, and counted in, the
@@ -1000,15 +1123,23 @@ pub fn measure_paper(path: &Path, s: &Settings) -> Result<PaperMeasure, String> 
     // hide it) is not counted in it
     let sky = sky::find_sky(&reduced, sw, sh, d.rot % 4);
     let in_sky = |x: usize, y: usize| sky.as_ref().is_some_and(|k| k.mask[((y / k.s).min(k.h - 1)) * k.w + (x / k.s).min(k.w - 1)]);
-    let samples: Vec<(f32, bool)> = (0..sh).flat_map(|y| (0..sw).map(move |x| (x, y))).map(|(x, y)| (paper::density(reduced[y * sw + x]), in_sky(x, y))).filter(|(v, _)| v.is_finite()).collect();
+    // (with `detail_middle` the flat parts are left out the way the sky is: they do not say what the tones of the picture are)
+    let dens: Vec<f32> = reduced.iter().map(|p| paper::density(*p)).collect();
+    let detailed = if s.detail_middle { detail_mask(&dens, sw, sh) } else { None };
+    let samples: Vec<(f32, bool)> = (0..sh).flat_map(|y| (0..sw).map(move |x| (x, y))).map(|(x, y)| (dens[y * sw + x], in_sky(x, y) || detailed.as_ref().is_some_and(|m| !m[y * sw + x]))).filter(|(v, _)| v.is_finite()).collect();
     let (median, sky_share) = middle_density(&samples);
     let black = m.black_density().unwrap_or_else(|| paper::density(base));
     Ok(PaperMeasure { range: m.density_range(), median: (median - black).max(0.0), blank: m.is_blank(), sky: sky_share })
 }
 
+/// The most the proposed Brightness lightens a picture. A dark picture would ask for far more to get its middle tone to middle grey, and that
+/// lifts the shadows until a print on a soft grade looks flat. Darkening has no such limit, and by hand the slider goes further.
+pub const AUTO_BRIGHTNESS_MAX: f32 = 20.0;
+
 /// The grade and the Brightness that suit a negative on the paper with its ends fixed: the grade by the rule of Ilford for the range from
 /// the film base to the densest part (as [`advised_grade`]), and the Brightness that brings the middle tone of the picture to middle grey,
-/// zone V. Brightness is a curve with black and white where they are, so it moves the tones in between. None for a blank negative.
+/// zone V, or as near as [`AUTO_BRIGHTNESS_MAX`] allows. Brightness is a curve with black and white where they are, so it moves the tones in
+/// between. None for a blank negative.
 pub fn auto_paper(m: &PaperMeasure) -> Option<(f32, f32)> {
     if m.blank || !(m.range > 0.0) { return None; }
     let grade = paper::advised_grade(m.range);
@@ -1019,7 +1150,7 @@ pub fn auto_paper(m: &PaperMeasure) -> Option<(f32, f32)> {
     let at = print.at(m.median.clamp(0.0, m.range)).clamp(0.001, 0.999);
     // brightness is the power the picture value is raised to: 2^(-brightness / 50)
     let power = zones::mid_grey().ln() / at.ln();
-    Some((grade, ((-50.0 * power.log2()).clamp(-paper::MAX_BRIGHTNESS, paper::MAX_BRIGHTNESS) * 10.0).round() / 10.0))
+    Some((grade, ((-50.0 * power.log2()).clamp(-paper::MAX_BRIGHTNESS, AUTO_BRIGHTNESS_MAX) * 10.0).round() / 10.0))
 }
 
 /// The black of a whole film from its frames: the lightest base of any of them, per channel. None without frames.
@@ -1048,7 +1179,7 @@ pub fn sample_film_base_area(scan: &Scan, xa: f32, ya: f32, xb: f32, yb: f32) ->
     let step = ((((x1 - x0 + 1) * (y1 - y0 + 1)) as f64 / 40_000.0).sqrt().ceil() as usize).max(1);
     let mut out = [0f32; 3];
     for (ch, o) in out.iter_mut().enumerate() {
-        let mut v: Vec<f32> = (y0..=y1).step_by(step).flat_map(|yy| (x0..=x1).step_by(step).map(move |xx| (xx, yy))).map(|(xx, yy)| scan.data[yy * scan.w + xx][ch]).collect();
+        let mut v: Vec<f32> = (y0..=y1).step_by(step).flat_map(|yy| (x0..=x1).step_by(step).map(move |xx| (xx, yy))).map(|(xx, yy)| scan.data[yy * scan.w + xx][ch] * scan.flat.as_deref().map_or(1.0, |f| f.at((xx as f32 + 0.5) / scan.w as f32, (yy as f32 + 0.5) / scan.h as f32)[ch])).collect();
         v.sort_by(|a, b| a.total_cmp(b));
         *o = v[v.len() / 2];
     }
@@ -1070,7 +1201,7 @@ pub fn reduced_size(w: usize, h: usize) -> Option<(usize, usize)> {
 }
 
 pub fn load(path: &Path) -> Result<Scan, String> {
-    if !is_negative_file(path) { return Err(tr!("alleen DNG, ARW en RW2 worden ondersteund", "only DNG, ARW and RW2 are supported").into()); }
+    if !is_negative_file(path) { return Err(tr!("alleen camera-raw wordt ondersteund (DNG, ARW, RW2, NEF, RAF, CR2, CRW, PEF)", "only camera raws are supported (DNG, ARW, RW2, NEF, RAF, CR2, CRW, PEF)").into()); }
     let bytes = std::fs::read(path).map_err(|e| trf!("lezen mislukt: {e}", "reading failed: {e}"))?;
     let raw = lightcraft_raw::decode(&bytes).map_err(|e| trf!("decoderen mislukt: {e}", "decoding failed: {e}"))?;
     drop(bytes);
@@ -1079,16 +1210,43 @@ pub fn load(path: &Path) -> Result<Scan, String> {
     if let Some((nw, nh)) = is_rw2.then(|| reduced_size(rgb.width, rgb.height)).flatten() {
         let small = lightcraft_raster::resample::resize(&rgb, nw, nh, lightcraft_raster::resample::Filter::Lanczos3);
         drop(rgb);
-        return Ok(Scan { w: small.width, h: small.height, data: small.data, meta: raw.metadata.clone(), lens_note: String::new(), gain: None });
+        return Ok(Scan { w: small.width, h: small.height, data: small.data, meta: raw.metadata.clone(), lens_note: String::new(), gain: None, flat: None, keystone: None, flat_fit: None, digital: None });
     }
-    Ok(Scan { w: rgb.width, h: rgb.height, data: rgb.data, meta: raw.metadata.clone(), lens_note: String::new(), gain: None })
+    Ok(Scan { w: rgb.width, h: rgb.height, data: rgb.data, meta: raw.metadata.clone(), lens_note: String::new(), gain: None, flat: None, keystone: None, flat_fit: None, digital: None })
 }
 
 /// [`load`], then the scanning lens' errors removed as the settings ask.
 pub fn load_with(path: &Path, s: &Settings) -> Result<Scan, String> {
-    let mut scan = load(path)?;
+    let mut scan = if s.digital { digitaal::load(path)? } else { load(path)? };
     apply_lens(&mut scan, s);
+    apply_flat(&mut scan, s);
     Ok(scan)
+}
+
+/// Puts the light field the settings ask for on a scan (the third part of [`load_with`]); says what was done in the scan's note. The field is
+/// refused, with the reason in the note, when it does not fit the scan (another camera, another shape); it is applied with a warning when
+/// the scan was made another way (another lens or aperture than the recording). The lens' vignetting correction makes way for it.
+pub fn apply_flat(scan: &mut Scan, s: &Settings) {
+    scan.flat = None;
+    scan.flat_fit = None;
+    if scan.digital.is_some() { return; }
+    let Some(name) = s.flat.as_deref().filter(|n| !n.trim().is_empty()) else { return };
+    let note = match flatfield::load(name).and_then(|f| f.check(scan.w, scan.h, &scan.meta).map(|warn| (f, warn))) {
+        Ok((field, warn)) => {
+            scan.gain = None;
+            // does the holder lie where it did when the light was recorded?
+            let fit = fieldfit::check(&scan.data, scan.w, scan.h, &field);
+            let warn = [warn, fit.and_then(|f| f.warning())].into_iter().flatten().reduce(|a, b| format!("{a}; {b}"));
+            scan.flat_fit = fit;
+            // a scan made straight in perspective takes the light field straight with it
+            let field = match scan.keystone { Some(k) => field.rectified(&k), None => field };
+            scan.flat = Some(std::sync::Arc::new(field));
+            trf!("lichtveld: {name} (de vignettering van de lens is er al in verwerkt)", "light field: {name} (the lens' vignetting is in it already)") + &warn.map(|w| format!(" ({w})")).unwrap_or_default()
+        }
+        Err(e) => trf!("lichtveld niet toegepast: {e}", "light field not applied: {e}"),
+    };
+    if !scan.lens_note.is_empty() { scan.lens_note += "; "; }
+    scan.lens_note += &note;
 }
 
 /// The scan of a negative as the logarithm of its lightness, [`FOLLOW_SCALE`] times smaller: what spots picked by hand are found again in
@@ -1100,7 +1258,26 @@ pub fn log_picture(path: &Path, s: &Settings) -> Result<LogPicture, String> {
 }
 
 /// Removes the scanning lens' errors from a scan as the settings ask (the second half of [`load_with`]).
-pub fn apply_lens(scan: &mut Scan, s: &Settings) { scan.lens_note = lens::apply(scan, &lens_options(s)); }
+pub fn apply_lens(scan: &mut Scan, s: &Settings) {
+    let key = keystone_for(scan, s);
+    let mut o = lens_options(s);
+    o.persp = key.as_ref().map(|k| k.0);
+    scan.keystone = key.as_ref().map(|k| k.0);
+    scan.lens_note = lens::apply(scan, &o);
+    if let Some((_, text)) = key { if !scan.lens_note.is_empty() { scan.lens_note += "; "; } scan.lens_note += &text; }
+}
+
+/// The perspective that makes this scan straight, with what to say about it: when the settings ask for it, a light field is chosen and fits the scan,
+/// and the edges of its window are not parallel (see [`flatfield::Geometry::keystone`]).
+fn keystone_for(scan: &Scan, s: &Settings) -> Option<(lightcraft_geom::Homography, String)> {
+    if !s.keystone { return None; }
+    let field = flatfield::load(s.flat.as_deref().filter(|n| !n.trim().is_empty())?).ok()?;
+    field.check(scan.w, scan.h, &scan.meta).ok()?;
+    let g = field.info.measure.geometry.as_ref()?;
+    let p = g.keystone(field.info.measure.window, scan.w as f32 / scan.h as f32)?;
+    let c = g.convergence();
+    Some((p, trf!("trapezium rechtgezet (randen {:.2}° boven/onder en {:.2}° links/rechts uit elkaar)", "keystone straightened (edges {:.2}° top/bottom and {:.2}° left/right out of parallel)", c[0], c[1])))
+}
 
 /// A copy of the scan `factor` times smaller (every pixel the average of a `factor` x `factor` block), for a first quick look:
 /// it has the metadata but no lens correction.
@@ -1120,7 +1297,7 @@ pub fn shrink_scan(scan: &Scan, factor: usize) -> Scan {
             });
         }
     });
-    Scan { data, w, h, meta: scan.meta.clone(), lens_note: String::new(), gain: None }
+    Scan { data, w, h, meta: scan.meta.clone(), lens_note: String::new(), gain: None, flat: scan.flat.clone(), keystone: None, flat_fit: None, digital: scan.digital.clone() }
 }
 
 /// The picture area of a scan, straightened and cut out (or the whole scan when no frame is found).
@@ -1176,9 +1353,15 @@ pub const THUMB_EDGE: usize = 260;
 
 pub struct Thumb { pub w: usize, pub h: usize, pub rgb: Vec<u8>, pub edited: bool }
 
+fn in_digital_folder(src: &Path) -> bool {
+    src.parent().is_some_and(|d| load_film_info(if d.as_os_str().is_empty() { Path::new(".") } else { d }).digitaal)
+}
+
 fn thumb_names(src: &Path) -> (PathBuf, PathBuf) {
     let dir = src.parent().unwrap_or(Path::new(".")).join(THUMB_DIR);
     let name = src.file_name().and_then(|n| n.to_str()).unwrap_or("negatief");
+    // a folder that changes between film and digital keeps both sets of small pictures apart
+    let name = if in_digital_folder(src) { format!("{name}.foto") } else { name.to_string() };
     (dir.join(format!("{name}.jpg")), dir.join(format!("{name}.scan.jpg")))
 }
 
@@ -1242,6 +1425,18 @@ fn preview_thumb(src: &Path) -> Option<(usize, usize, Vec<u8>)> {
 /// The saved picture, or the scan read quickly and saved (so the next time it is there).
 pub fn ensure_thumb(src: &Path) -> Result<Thumb, String> {
     if let Some(t) = read_thumb(src) { return Ok(t); }
+    if in_digital_folder(src) {
+        // the camera's own preview, in grey and upright
+        let (w, h, rgb) = match preview_thumb(src) {
+            Some(t) => t,
+            None => { let (w, h, g) = thumbnail(src, THUMB_EDGE)?; (w, h, g.iter().flat_map(|v| [*v; 3]).collect()) }
+        };
+        let grey: Vec<[u8; 3]> = rgb.chunks_exact(3).map(|c| [((c[0] as u32 * 54 + c[1] as u32 * 183 + c[2] as u32 * 19) >> 8) as u8; 3]).collect();
+        let (px, w, h) = digitaal::upright(grey, w, h, digitaal::orientation_of(src));
+        let rgb: Vec<u8> = px.into_iter().flatten().collect();
+        let _ = write_thumb(src, w, h, &rgb, false);
+        return Ok(Thumb { w, h, rgb, edited: false });
+    }
     // inverted, so the plain scan already looks like a picture until the converted look replaces it
     let (w, h, rgb) = match preview_thumb(src) {
         Some((w, h, rgb)) => (w, h, rgb.iter().map(|v| 255 - *v).collect::<Vec<u8>>()),
@@ -1275,6 +1470,22 @@ pub fn write_result_thumb(src: &Path, pos: &Positive) -> Result<(), String> {
     write_thumb(src, w, h, &small, true)
 }
 
+/// The film base a cut-out is made to agree on (see [`mono`]): the picked one, else the one `found` in the frame. None when the film is not
+/// black and white, or no usable film base is known. [`cutout_early`] and [`measure_cut`] both ask this, so they agree on whether it was done.
+fn mono_base(s: &Settings, found: Option<[f32; 3]>) -> Option<[f32; 3]> {
+    (s.mono && !s.digital).then(|| s.film_base.or(found)).flatten().filter(|b| b.iter().all(|v| v.is_finite() && *v > 0.0))
+}
+
+/// After the channels were made to agree on `base`, what was measured in each of them is one measurement: the same transmittance, in the
+/// channel's own scale. (Measured one by one on their raw scales, the channels would differ by the fineness of the histogram.)
+fn unify_channels(m: &mut lightcraft_film::Measurement, base: [f32; 3]) {
+    for v in [&mut m.base, &mut m.black, &mut m.white] { let t = v[1] / base[1]; *v = base.map(|b| b * t); }
+    m.balance = [1.0; 3];
+}
+
+/// What the note of a cut-out says about the channels made to agree (see [`mono`]).
+fn mono_text(a: [f32; 3]) -> String { trf!("; kanalen gelijkgetrokken (rood {:.3}, blauw {:.3} x groen)", "; channels equalised (red {:.3}, blue {:.3} x green)", a[0], a[2]) }
+
 pub fn cutout<'a>(scan: &'a Scan, cfg: &Settings) -> Result<Cutout<'a>, String> { cutout_early(scan, cfg, &mut |_| {}) }
 
 /// [`cutout`] that first shows `early` the picture area as it is cut out, before the (slow) dust and hair repair is made
@@ -1283,7 +1494,11 @@ pub fn cutout_early<'a>(scan: &'a Scan, cfg: &Settings, early: &mut dyn FnMut(&C
     let (right, manual, dust) = (cfg.right, cfg.crop.as_ref(), cfg.dust);
     let (data, w, h) = (&scan.data[..], scan.w, scan.h);
     let mut window = false;
-    let auto = if right {
+    let digital = scan.digital.as_deref();
+    let (right, dust) = (right && digital.is_none(), dust);
+    let auto = if digital.is_some() {
+        None
+    } else if right {
         find_right(data, w, h)
     } else {
         let fits_holder = |f: &Frame| match window_rect(data, w, h) {
@@ -1313,9 +1528,11 @@ pub fn cutout_early<'a>(scan: &'a Scan, cfg: &Settings, early: &mut dyn FnMut(&C
     // what the growing really added on each side (it stops at the scan and at the holder's opening, so often it is less than `edge`)
     let film_edge = match (before_growing, frame.as_ref()) { (Some(before), Some(f)) => film_edge_of(before, (f.cw, f.ch)), _ => (0.0, 0.0) };
     let Some(f) = frame else {
-        let mut note = trf!("geen filmrand gevonden: heel beeld ({w}x{h} px)", "no film edge found: whole picture ({w}x{h} px)");
+        let mut note = if digital.is_some() { trf!("digitale foto: {w}x{h} px", "digital photo: {w}x{h} px") } else { trf!("geen filmrand gevonden: heel beeld ({w}x{h} px)", "no film edge found: whole picture ({w}x{h} px)") };
         if !scan.lens_note.is_empty() { note += &format!("; {}", scan.lens_note); }
-        let buf = if dust.is_some() || cfg.hair.is_some() || !cfg.spots.is_empty() || scan.gain.is_some() {
+        let mono_base = mono_base(cfg, None);
+        let base = digital.map(|_| [digitaal::BASE; 3]);
+        let buf = if dust.is_some() || cfg.hair.is_some() || !cfg.spots.is_empty() || scan.gain.is_some() || scan.flat.is_some() || mono_base.is_some() || digital.is_some() {
             let mut b = data.to_vec();
             if let Some(g) = scan.gain.as_deref() {
                 for (i, px) in b.iter_mut().enumerate() {
@@ -1323,20 +1540,29 @@ pub fn cutout_early<'a>(scan: &'a Scan, cfg: &Settings, early: &mut dyn FnMut(&C
                     for v in px.iter_mut() { *v *= gn; }
                 }
             }
-            if dust.is_some() || cfg.hair.is_some() { early(&Cutout { buf: Cow::Borrowed(&b[..]), cw: w, ch: h, base: None, framed: false, geom: None, note: note.clone(), film_edge: (0.0, 0.0) }); }
+            if let Some(f) = scan.flat.as_deref() {
+                for (i, px) in b.iter_mut().enumerate() {
+                    let gn = f.at(((i % w) as f32 + 0.5) / w as f32, ((i / w) as f32 + 0.5) / h as f32);
+                    for k in 0..3 { px[k] *= gn[k]; }
+                }
+            }
+            if let Some(src) = digital { digitaal::to_negative(&mut b, src, cfg); }
+            if let Some(base) = mono_base { if let Some(a) = mono::equalise(&mut b, w, h, base) { note += &mono_text(a); } }
+            if dust.is_some() || cfg.hair.is_some() { early(&Cutout { buf: Cow::Borrowed(&b[..]), cw: w, ch: h, base, framed: false, geom: None, note: note.clone(), film_edge: (0.0, 0.0) }); }
             let n = dust.map(|sens| dust::remove(&mut b, w, h, sens)).unwrap_or(0);
             let hairs = cfg.hair.map(|sens| dust::remove_hairs_auto(&mut b, w, h, sens)).unwrap_or(0);
             let n = n + dust::remove_spots(&mut b, w, h, &cfg.spots);
-            note += &trf!("; stof: {n} plekjes hersteld", "; dust: {n} spots repaired");
+            if digital.is_none() || n > 0 { note += &trf!("; stof: {n} plekjes hersteld", "; dust: {n} spots repaired"); }
             if cfg.hair.is_some() { note += &trf!("; haren: {hairs} hersteld", "; hairs: {hairs} repaired"); }
             Cow::Owned(b)
         } else { Cow::Borrowed(data) };
-        return Ok(Cutout { buf, cw: w, ch: h, base: None, framed: false, geom: None, note, film_edge: (0.0, 0.0) });
+        return Ok(Cutout { buf, cw: w, ch: h, base, framed: false, geom: None, note, film_edge: (0.0, 0.0) });
     };
-    let base = if f.base[0].is_nan() { None } else { Some(f.base) };
+    let base = if digital.is_some() { Some([digitaal::BASE; 3]) } else if f.base[0].is_nan() { None } else { Some(f.base) };
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
     let (s, c) = (f.theta.sin(), f.theta.cos());
     let vignette = scan.gain.as_deref();
+    let flat = scan.flat.as_deref();
     let mut buf = vec![[0f32; 3]; f.cw * f.ch];
     let rows = f.ch.div_ceil(threads);
     std::thread::scope(|sc| {
@@ -1355,15 +1581,23 @@ pub fn cutout_early<'a>(scan: &'a Scan, cfg: &Settings, early: &mut dyn FnMut(&C
                     let gn = g.gain(lightcraft_geom::Point::new(sx as f64 + 0.5, sy as f64 + 0.5));
                     for v in o.iter_mut() { *v *= gn; }
                 }
+                if let Some(fl) = flat {
+                    let gn = fl.at((sx + 0.5) / w as f32, (sy + 0.5) / h as f32);
+                    for k in 0..3 { o[k] *= gn[k]; }
+                }
             });
         }
     });
+    if let Some(src) = digital { digitaal::to_negative(&mut buf, src, cfg); }
+    // black-and-white film: the three channels made to agree on the film base (the picked one, else the one found), before anything looks at them
+    let mut mono_note = String::new();
+    if let Some(b) = mono_base(cfg, base) { if let Some(a) = mono::equalise(&mut buf, f.cw, f.ch, b) { mono_note = mono_text(a); } }
     // dust: found by the detector and/or picked by hand (scan pixels -> pixels of this cut-out)
     let geom = Crop { cx: f.cx, cy: f.cy, cw: f.cw as f32, ch: f.ch as f32, theta: f.theta };
     let by_hand: Vec<Spot> = cfg.spots.iter().map(|p| p.mapped(|x, y| scan_to_cutout(&geom, x, y))).collect();
     let what = if manual.is_some() { tr!("kader met de hand", "hand-made frame").to_string() } else if right { tr!("rechter negatief gevonden", "right-hand negative found").to_string() } else if window { tr!("houderopening gevonden (filmrand niet te onderscheiden, uitsnede ruw)", "holder opening found (film edge not distinct, rough crop)").to_string() } else { tr!("kader gevonden", "frame found").to_string() } + &shaped.map(|r| trf!(", vorm van het filmformaat ({}) toegepast", ", shape of the film format ({}) applied", ratio_text(r))).unwrap_or_default();
     if dust.is_some() || cfg.hair.is_some() {
-        let note = trf!("{what}: {}x{} px, kanteling {:.2} graden", "{what}: {}x{} px, tilt {:.2} degrees", f.cw, f.ch, f.theta.to_degrees()) + &(if scan.lens_note.is_empty() { String::new() } else { format!("; {}", scan.lens_note) });
+        let note = trf!("{what}: {}x{} px, kanteling {:.2} graden", "{what}: {}x{} px, tilt {:.2} degrees", f.cw, f.ch, f.theta.to_degrees()) + &mono_note + &(if scan.lens_note.is_empty() { String::new() } else { format!("; {}", scan.lens_note) });
         early(&Cutout { buf: Cow::Borrowed(&buf[..]), cw: f.cw, ch: f.ch, base, framed: true, geom: Some(geom), note, film_edge });
     }
     let mut hairs_removed = 0;
@@ -1373,7 +1607,7 @@ pub fn cutout_early<'a>(scan: &'a Scan, cfg: &Settings, early: &mut dyn FnMut(&C
         Some(auto + dust::remove_spots(&mut buf, f.cw, f.ch, &by_hand))
     } else { None };
     Ok(Cutout {
-        note: trf!("{what}: {}x{} px, kanteling {:.2} graden{}", "{what}: {}x{} px, tilt {:.2} degrees{}", f.cw, f.ch, f.theta.to_degrees(), removed.map(|n| trf!("; stof: {n} plekjes hersteld", "; dust: {n} spots repaired")).unwrap_or_default() + &(if cfg.hair.is_some() { trf!("; haren: {hairs_removed} hersteld", "; hairs: {hairs_removed} repaired") } else { String::new() })) + &(if scan.lens_note.is_empty() { String::new() } else { format!("; {}", scan.lens_note) }),
+        note: trf!("{what}: {}x{} px, kanteling {:.2} graden{}", "{what}: {}x{} px, tilt {:.2} degrees{}", f.cw, f.ch, f.theta.to_degrees(), removed.map(|n| trf!("; stof: {n} plekjes hersteld", "; dust: {n} spots repaired")).unwrap_or_default() + &(if cfg.hair.is_some() { trf!("; haren: {hairs_removed} hersteld", "; hairs: {hairs_removed} repaired") } else { String::new() })) + &mono_note + &(if scan.lens_note.is_empty() { String::new() } else { format!("; {}", scan.lens_note) }),
         cw: f.cw, ch: f.ch, base, framed: true,
         geom: Some(geom),
         buf: Cow::Owned(buf),
@@ -1522,20 +1756,21 @@ pub fn measure_cut(cut: &Cutout, s: &Settings) -> Result<Measured, String> {
     // Multigrade exposes its paper on the picture without what Witclip and Zwartclip below 0 cut off more: that comes after
     let usual = clip_fraction(0.0);
     let mut plain = if black == usual && white == usual { m } else { measured_with(usual, usual)? };
+    if let Some(base) = mono_base(s, cut.base) { unify_channels(&mut m, base); unify_channels(&mut plain, base); }
     // nothing on the negative (clear film, on a film base that is known): what it measures is grain, so it takes the ends of a normal
     // negative of this film: Multigrade then centres the print on that, and the other tone curves do not stretch the grain over the whole
     // picture; the clear film comes out black, like the film edge
-    let blank = s.film_base.or(cut.base).filter(|base| paper::is_blank(plain.black, plain.white, *base));
+    let blank = s.film_base.or(cut.base).filter(|base| !s.digital && paper::is_blank(plain.black, plain.white, *base));
     if let Some(base) = blank {
         let (thin, dense) = paper::typical_ends(base);
         for each in [&mut m, &mut plain] { each.black = thin; each.white = dense; }
     }
-    let mut densities = paper::Densities { thin: paper::density(plain.black), dense: paper::density(plain.white), thin_clip: paper::density(m.black), dense_clip: paper::density(m.white) };
+    let mut densities = paper::Densities { thin: paper::density(plain.black), dense: paper::density(plain.white), thin_clip: paper::density(m.black), dense_clip: paper::density(m.white), anchor: s.digital.then(|| (digitaal::middle_density(s), digitaal::middle_value())) };
     // the ends fixed: black is the film base itself, not the thinnest part of the picture (which lies a little above it), unless the picture
     // lies well above the film base (a flat negative, which would come out grey): then a step below its thinnest part
     let film = s.film_base.or(cut.base).map(paper::density).filter(|d| d.is_finite());
     let black = film.map(|f| paper::black_density(f, densities.thin));
-    let fixed = s.fixed_ends && black.is_some_and(|b| densities.dense - b > 0.2);
+    let fixed = s.fixed_ends && !s.digital && black.is_some_and(|b| densities.dense - b > 0.2);
     if let (true, Some(black)) = (fixed, black) { densities.thin = black; densities.thin_clip = densities.thin_clip.max(black); }
     Ok(Measured(m, densities, blank.is_some(), fixed))
 }
@@ -1605,7 +1840,7 @@ pub fn tone_curve(s: &Settings, n: usize, density_range: Option<f32>, middle: Op
     use lightcraft_film::color::{encode_pow_knee, srgb_decode, srgb_encode_pow};
     let Some(p) = Preset::parse(&s.preset) else { return Vec::new() };
     let mut params = p.params(&Sliders { exposure: s.exposure, brightness: s.brightness, contrast: s.contrast.clamp(-50.0, 50.0), temp: 0.0, tint: 0.0, saturation: 0.0 });
-    (params.darks, params.lights, params.whites, params.blacks, params.fade, params.glow, params.soft_highs, params.soft_lows) = (s.darks, s.lights, s.whites, s.blacks, s.fade, s.glow, s.soft_highs, s.soft_lows);
+    (params.darks, params.lights, params.whites, params.blacks, params.fade, params.glow, params.soft_highs, params.soft_lows) = (digitaal::darks_of(s), s.lights, s.whites, s.blacks, s.fade, s.glow, s.soft_highs, s.soft_lows);
     if let Some(t) = tone_of(s) { params.tone = t; }
     let c = lightcraft_film::tone::Curve::new(&params);
     // after the conversion: the paper gamma and grade, contrast beyond the engine's ±50 (a curve of our own), the zones, the lift of Zwartclip
@@ -1622,9 +1857,9 @@ pub fn tone_curve(s: &Settings, n: usize, density_range: Option<f32>, middle: Op
     if let Some(grade) = paper_grade_of(s) {
         let range = density_range.filter(|r| r.is_finite() && *r > 0.0).unwrap_or(paper::REFERENCE_RANGE);
         let (thin_clip, dense_clip) = clip_ends.filter(|_| density_range.is_some_and(|r| r > 0.0)).unwrap_or((0.0, range));
-        let densities = paper::Densities { thin: 0.0, dense: range, thin_clip, dense_clip };
+        let densities = paper::Densities { thin: 0.0, dense: range, thin_clip, dense_clip, anchor: None };
         // (a table of 1200 steps, a hundredth of a stop of exposure each: the graph is made at once, and the picture does not see the difference)
-        let print = paper::Print::with_steps(grade, &densities, s.white_clip, s.black_clip, &params, [1.0; 3], s.fixed_ends, 1200);
+        let print = paper::Print::with_steps_soft(grade, &densities, s.white_clip, s.black_clip, &params, [1.0; 3], s.fixed_ends, 1200, s.paper_soft);
         return (0..n).map(|i| finish(print.at(range * i as f32 / last))).collect();
     }
     // the engine's profiles: exposure is a gain on the linear positive, then the white and black points, then brightness and the profile's
@@ -1773,7 +2008,7 @@ fn render_round(cut: &Cutout, s: &Settings, long_edge: Option<usize>, measured: 
     let t_measured = t0.elapsed();
     let analysis = m.analysis(s.film_base.or(cut.base)).ok_or(tr!("geen bruikbaar bereik tussen zwart en wit in deze scan", "no usable range between black and white in this scan"))?;
     let mut params = p.params(&Sliders { exposure: s.exposure, brightness: s.brightness, contrast: s.contrast.clamp(-50.0, 50.0), temp: s.temp, tint: s.tint, saturation: s.saturation });
-    params.darks = s.darks;
+    params.darks = digitaal::darks_of(s);
     params.lights = s.lights;
     params.whites = s.whites;
     params.blacks = s.blacks;
@@ -1797,7 +2032,7 @@ fn render_round(cut: &Cutout, s: &Settings, long_edge: Option<usize>, measured: 
     let knee_hi = highlight_knee_stops(s.white_clip);
     // Multigrade: the negative printed on paper, in place of the engine's levels and curve; its other settings act on the print
     // (the paper has its own shoulder for Witclip above 0, so the engine's is left out there)
-    let paper_print = |p: &lightcraft_film::Params| paper_grade_of(s).map(|g| paper::Print::new(g, &measured.1, s.white_clip, s.black_clip, p, analysis.base, measured.3));
+    let paper_print = |p: &lightcraft_film::Params| paper_grade_of(s).map(|g| paper::Print::new_soft(g, &measured.1, s.white_clip, s.black_clip, p, analysis.base, measured.3, s.paper_soft));
     let printed = paper_print(&params);
     let shoulder = if printed.is_some() { None } else { recovery::Shoulder::new(&analysis, &params, knee_hi) };
     let lift = recovery::ShadowLift::new(shadow_knee(s.black_clip));
@@ -1963,7 +2198,7 @@ pub fn write_dng(p: &Positive, meta: &lightcraft_meta::Metadata, path: &Path) ->
         title: meta.title.clone(),
         caption: meta.caption.clone(),
         keywords: meta.keywords.clone(),
-        software: Some("negconvert".into()),
+        software: Some("BWConvert".into()),
         ..Default::default()
     };
     let bytes = lightcraft_raw::write_rendered_dng(p.w, p.h, &rgb, &lightcraft_color::SRGB, &kept, None).map_err(|e| trf!("DNG maken mislukt: {e}", "making the DNG failed: {e}"))?;
@@ -1989,7 +2224,19 @@ pub fn write_psd(p: &Positive, path: &Path) -> Result<(), String> {
     head.extend_from_slice(&(p.h as u32).to_be_bytes()); head.extend_from_slice(&(p.w as u32).to_be_bytes());
     head.extend_from_slice(&16u16.to_be_bytes());
     head.extend_from_slice(&(if p.gray { 1u16 } else { 3u16 }).to_be_bytes());
-    head.extend_from_slice(&[0u8; 12]); head.extend_from_slice(&0u16.to_be_bytes());
+    // no colour mode data; one image resource, the colour profile (1039); no layers; the pixels uncompressed
+    let profile = icc::srgb(p.gray);
+    let mut resources = b"8BIM".to_vec();
+    resources.extend_from_slice(&1039u16.to_be_bytes());
+    resources.extend_from_slice(&[0, 0]);
+    resources.extend_from_slice(&(profile.len() as u32).to_be_bytes());
+    resources.extend_from_slice(&profile);
+    if resources.len() % 2 == 1 { resources.push(0); }
+    head.extend_from_slice(&0u32.to_be_bytes());
+    head.extend_from_slice(&(resources.len() as u32).to_be_bytes());
+    head.extend_from_slice(&resources);
+    head.extend_from_slice(&0u32.to_be_bytes());
+    head.extend_from_slice(&0u16.to_be_bytes());
     f.write_all(&head).and_then(|_| {
         for k in 0..planes { for px in &p.px { f.write_all(&px[k].to_be_bytes())?; } }
         f.flush()
@@ -2013,7 +2260,7 @@ impl TiffPacking {
 }
 
 /// Writes a flat 16-bit TIFF of the finished picture (what the PSD shows with all its layers on): RGB (for black and white
-/// three equal channels, or one grey channel when `as_gray`), compressed as `packing` says, no profile and no resolution (like the PSD).
+/// three equal channels, or one grey channel when `as_gray`), compressed as `packing` says, with the sRGB profile (a grey one for one channel) and no resolution.
 pub fn write_tiff(p: &Positive, path: &Path, packing: TiffPacking, as_gray: bool) -> Result<(), String> {
     use lightcraft_codecs::{EncodeImage, EncodeMeta, Samples, TiffCompression, encode_tiff};
     // a grey picture is one channel only when asked for; else the same value three times (RGB)
@@ -2021,13 +2268,14 @@ pub fn write_tiff(p: &Positive, path: &Path, packing: TiffPacking, as_gray: bool
     let samples: Vec<u16> = if one { p.px.iter().map(|c| c[0]).collect() } else if p.gray { p.px.iter().flat_map(|c| [c[0]; 3]).collect() } else { p.px.iter().flat_map(|c| *c).collect() };
     let img = EncodeImage::new(p.w as u32, p.h as u32, if one { 1 } else { 3 }, Samples::U16(&samples));
     let compression = match packing { TiffPacking::Zip => TiffCompression::Deflate, TiffPacking::Lzw => TiffCompression::Lzw, TiffPacking::Geen => TiffCompression::None };
-    let bytes = encode_tiff(&img, compression, &EncodeMeta::default()).map_err(|e| trf!("TIFF maken mislukt: {e}", "making the TIFF failed: {e}"))?;
+    let profile = icc::srgb(one);
+    let bytes = encode_tiff(&img, compression, &EncodeMeta { icc: Some(&profile), ..EncodeMeta::default() }).map_err(|e| trf!("TIFF maken mislukt: {e}", "making the TIFF failed: {e}"))?;
     if let Some(d) = path.parent() { std::fs::create_dir_all(d).map_err(|e| trf!("map maken mislukt: {e}", "making the folder failed: {e}"))?; }
     std::fs::write(path, bytes).map_err(|e| trf!("schrijven mislukt: {e}", "writing failed: {e}"))
 }
 
 /// Writes the finished picture as an 8-bit JPEG at `quality` per cent (1..=100): one grey channel for black and white, else RGB.
-/// The values are display values and the file carries no profile, so a program reads them as sRGB, like the PSD and the TIFF.
+/// The values are display values on the sRGB curve, and the file carries the profile that says so (a grey one for one channel), like the PSD and the TIFF.
 pub fn write_jpg(p: &Positive, path: &Path, quality: u8) -> Result<(), String> {
     // 16 bit to 8 bit, to the nearest
     let to8 = |v: u16| ((v as u32 * 255 + 32767) / 65535) as u8;
@@ -2036,6 +2284,7 @@ pub fn write_jpg(p: &Positive, path: &Path, quality: u8) -> Result<(), String> {
     let mut bytes = Vec::new();
     let mut encoder = jpeg_encoder::Encoder::new(&mut bytes, quality.clamp(1, 100));
     encoder.set_optimized_huffman_tables(true);
+    encoder.add_icc_profile(&icc::srgb(p.gray)).map_err(|e| trf!("JPG maken mislukt: {e}", "making the JPG failed: {e}"))?;
     encoder.encode(&samples, w, h, colour).map_err(|e| trf!("JPG maken mislukt: {e}", "making the JPG failed: {e}"))?;
     if let Some(d) = path.parent() { std::fs::create_dir_all(d).map_err(|e| trf!("map maken mislukt: {e}", "making the folder failed: {e}"))?; }
     // written next to its place first: an interrupted write never leaves half a file under the real name
@@ -2056,7 +2305,7 @@ pub fn write_psd_layers(p: &Positive, base: &[[u16; 3]], retouch: Option<&dodge:
         if p.gray { PixelData::GrayA16(px.iter().flat_map(|c| [c[0], 65535]).collect()) }
         else { PixelData::Rgba16(px.iter().flat_map(|c| [c[0], c[1], c[2], 65535]).collect()) }
     };
-    let mut b = PsdBuilder::new(p.w as u32, p.h as u32).color_mode(if p.gray { ColorMode::Grayscale } else { ColorMode::Rgb }).depth(16).compression(Compression::ZipPrediction);
+    let mut b = PsdBuilder::new(p.w as u32, p.h as u32).color_mode(if p.gray { ColorMode::Grayscale } else { ColorMode::Rgb }).depth(16).compression(Compression::ZipPrediction).icc_profile(icc::srgb(p.gray));
     b.push_layer(LayerSpec::new(tr!("Basis (na de globale correcties)", "Base (after the global corrections)"), 0, 0, p.w as u32, p.h as u32, pixels(base)));
     let add = |b: &mut PsdBuilder, name: String, st: &dodge::Stage| {
         let mut layer = LayerSpec::new(name, st.x0 as i32, st.y0 as i32, st.w as u32, st.h as u32, pixels(&st.pixels));
@@ -2387,7 +2636,23 @@ mod tiff_tests {
     fn film_scan(w: usize, h: usize, base: [f32; 3], first_stop: f32) -> Scan {
         // exposures from `first_stop` to 7 stops across: the clear film is the brightest, every stop halves the light
         let data = (0..w * h).map(|i| { let e = first_stop + (7.0 - first_stop) * (i % w) as f32 / (w - 1) as f32; base.map(|b| b * 2f32.powf(-e)) }).collect();
-        Scan { data, w, h, meta: lightcraft_meta::Metadata::default(), lens_note: String::new(), gain: None }
+        Scan { data, w, h, meta: lightcraft_meta::Metadata::default(), lens_note: String::new(), gain: None, flat: None, keystone: None, flat_fit: None, digital: None }
+    }
+
+    #[test]
+    fn only_squares_with_detail_count_for_the_middle_tone() {
+        let (w, h) = (96usize, 64usize);
+        // the left half is flat (a clear sky), the right half has two tones in blocks of 8 samples (the size of the quarters detail is judged on)
+        let d: Vec<f32> = (0..w * h).map(|i| { let (x, y) = (i % w, i / w); if x < w / 2 { 0.3 } else if (x / 8 + y / 8) % 2 == 0 { 0.5 } else { 0.9 } }).collect();
+        let mask = detail_mask(&d, w, h).expect("detail");
+        assert!(mask[10 * w + 80] && !mask[10 * w + 10]);
+        // nothing but flat: no choice to make
+        assert!(detail_mask(&vec![0.4; w * h], w, h).is_none());
+        // the flat half left out, the middle is that of the other half
+        let samples: Vec<(f32, bool)> = d.iter().zip(&mask).map(|(v, m)| (*v, !*m)).collect();
+        let (median, _) = middle_density(&samples);
+        let all: Vec<(f32, bool)> = d.iter().map(|v| (*v, false)).collect();
+        assert!(median > middle_density(&all).0, "{median} against {}", middle_density(&all).0);
     }
 
     #[test]
@@ -2879,6 +3144,36 @@ mod jpg_tests {
         (info.width as usize, info.height as usize, info.components, pixels)
     }
 
+    /// Whether `needle` is somewhere in `hay`.
+    fn has(hay: &[u8], needle: &[u8]) -> bool { hay.windows(needle.len()).any(|w| w == needle) }
+
+    #[test]
+    fn every_file_carries_the_profile_that_says_what_its_values_are() {
+        let dir = std::env::temp_dir().join(format!("negconvert-icc-{}", std::process::id()));
+        for gray in [false, true] {
+            let p = grainy(64, 48, gray);
+            // the profile of three channels names itself sRGB, the profile of one is the grey one
+            let (name, other) = if gray { (&b"negconvert grey, sRGB curve"[..], &b"sRGB (negconvert)"[..]) } else { (&b"sRGB (negconvert)"[..], &b"negconvert grey, sRGB curve"[..]) };
+            let jpg = dir.join(format!("a{gray}.jpg"));
+            write_jpg(&p, &jpg, 90).expect("jpg");
+            let bytes = std::fs::read(&jpg).expect("read");
+            assert!(has(&bytes, b"ICC_PROFILE\0") && has(&bytes, name) && !has(&bytes, other), "jpg, gray {gray}");
+            let tif = dir.join(format!("a{gray}.tif"));
+            write_tiff(&p, &tif, TiffPacking::Geen, gray).expect("tiff");
+            let bytes = std::fs::read(&tif).expect("read");
+            assert!(has(&bytes, name) && !has(&bytes, other), "tiff, gray {gray}");
+            let psd = dir.join(format!("a{gray}.psd"));
+            write_psd(&p, &psd).expect("psd");
+            let bytes = std::fs::read(&psd).expect("read");
+            assert!(has(&bytes, name) && !has(&bytes, other), "psd, gray {gray}");
+            let layered = dir.join(format!("l{gray}.psd"));
+            write_psd_layers(&p, &p.px, None, &[], &layered).expect("layered psd");
+            let bytes = std::fs::read(&layered).expect("read");
+            assert!(has(&bytes, name) && !has(&bytes, other), "layered psd, gray {gray}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn a_jpeg_is_8_bit_grey_for_black_and_white_and_rgb_for_colour() {
         let dir = std::env::temp_dir().join(format!("negconvert-jpg-{}", std::process::id()));
@@ -3191,7 +3486,8 @@ mod fixed_ends_tests {
     fn frame(w: usize, h: usize, dense: f32) -> Vec<[f32; 3]> { frame_from(w, h, 0.0, dense) }
 
     fn settings(fixed: bool, grade: f32, film_base: Option<[f32; 3]>) -> Settings {
-        Settings { flip: false, lens_on: false, lens_ca: false, border: Some(0.0), gray: true, tone: Some("multigrade".into()), grade, fixed_ends: fixed, film_base, ..Settings::default() }
+        // (the channels of these pictures are the film base's multiples already; this module is about the ends, not about making channels agree)
+        Settings { flip: false, lens_on: false, lens_ca: false, border: Some(0.0), gray: true, tone: Some("multigrade".into()), grade, fixed_ends: fixed, film_base, mono: false, ..Settings::default() }
     }
 
     /// The middle row of the print in 0..255, and whether the measurement has fixed ends.
@@ -3369,9 +3665,61 @@ mod fixed_ends_tests {
             // the column where the density is 55 % of the range above the film base
             let at = (w as f32 * (0.1 + 0.9 * 0.55)) as usize;
             let grey = (zones::mid_grey() * 255.0).round() as i32;
-            assert!((v[at] as i32 - grey).abs() <= 4, "dense {dense}: grade {grade}, brightness {brightness}: {} against {grey}", v[at]);
+            if brightness < AUTO_BRIGHTNESS_MAX {
+                assert!((v[at] as i32 - grey).abs() <= 4, "dense {dense}: grade {grade}, brightness {brightness}: {} against {grey}", v[at]);
+            } else {
+                assert!(v[at] as i32 <= grey + 4, "dense {dense}: held at the limit, the middle tone stays under middle grey: {} against {grey}", v[at]);
+            }
             assert_eq!((v[10], *v.last().unwrap()), (0, 255), "black and white stay");
-            assert!((-paper::MAX_BRIGHTNESS..=paper::MAX_BRIGHTNESS).contains(&brightness));
+            assert!((-paper::MAX_BRIGHTNESS..=AUTO_BRIGHTNESS_MAX).contains(&brightness));
         }
+    }
+
+    #[test]
+    fn the_proposed_brightness_lightens_no_further_than_its_limit_and_darkens_as_far_as_it_must() {
+        let proposed = |median: f32| auto_paper(&PaperMeasure { range: 1.8, median, blank: false, sky: 0.0 }).expect("a choice").1;
+        // a dark picture: middle grey would ask for much more
+        assert_eq!(proposed(0.2), 20.0);
+        // a light picture is darkened by more than that
+        assert!(proposed(1.5) < -20.0);
+        for i in 0..=36 { assert!(proposed(i as f32 * 0.05) <= 20.0); }
+    }
+}
+
+#[cfg(test)]
+mod mono_render_tests {
+    use super::*;
+
+    const BASE: [f32; 3] = [0.14, 0.49, 0.42];
+
+    /// A negative of silver on a tinted film base: the density rises from the base to 1.3 across the picture, the red channel a little
+    /// less dense and the blue a little denser than the green one, each channel with its own noise.
+    fn silver(w: usize, h: usize) -> Scan {
+        let a = [0.99f32, 1.0, 1.015];
+        let mut seed = 99u32;
+        let mut noise = move || { seed = seed.wrapping_mul(1664525).wrapping_add(1013904223); ((seed >> 8) as f32 / (1u32 << 24) as f32 - 0.5) * 0.03 };
+        let data = (0..w * h).map(|i| {
+            let d = 1.3 * ((i % w) as f32 / (w - 1) as f32);
+            [0, 1, 2].map(|k| BASE[k] * 10f32.powf(-d * a[k]) * (1.0 + noise()))
+        }).collect();
+        Scan { data, w, h, meta: lightcraft_meta::Metadata::default(), lens_note: String::new(), gain: None, flat: None, keystone: None, flat_fit: None, digital: None }
+    }
+
+    /// The largest difference between the channels of the converted picture, in 16-bit steps, for a colour result.
+    fn spread(mono: bool) -> u16 {
+        let (w, h) = (400usize, 300usize);
+        let s = Settings { flip: false, lens_on: false, lens_ca: false, border: Some(0.0), gray: false, film_base: Some(BASE), mono, ..Settings::default() };
+        let scan = silver(w, h);
+        let cut = cutout(&scan, &s).expect("cut out");
+        let m = measure_cut(&cut, &s).expect("measured");
+        let pos = render_with(&cut, &s, None, &m, true).expect("rendered");
+        pos.px.iter().map(|p| p.iter().max().unwrap() - p.iter().min().unwrap()).max().unwrap_or(0)
+    }
+
+    #[test]
+    fn silver_film_is_neutral_in_colour_when_its_channels_are_made_to_agree() {
+        let (with, without) = (spread(true), spread(false));
+        assert!(with <= 256, "{with} 16-bit steps apart (1/255 is 257)");
+        assert!(without > 4 * with.max(1), "without it the channels differ more: {without} against {with}");
     }
 }

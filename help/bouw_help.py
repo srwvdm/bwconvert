@@ -16,22 +16,22 @@ ORDER = ["general", "film", "frame", "conversion", "light", "retouch", "burn-dod
 
 TEXT = {
 "nl": {
-  "site": "negconvert hulp", "home": "Start", "prev": "Vorige", "next": "Volgende", "other": "English", "other_lang": "en",
-  "index_title": "negconvert: hulp",
-  "index_lead": "negconvert zet gescande negatieven om naar positieven. Hier staat per tabblad wat je ermee doet, in de volgorde waarin je een negatief afwerkt.",
+  "site": "BWConvert hulp", "home": "Start", "prev": "Vorige", "next": "Volgende", "other": "English", "other_lang": "en",
+  "index_title": "BWConvert: hulp",
+  "index_lead": "BWConvert maakt zwart-witfoto's van gescande negatieven en van digitale opnames. Hier staat per tabblad wat je ermee doet, in de volgorde waarin je een negatief afwerkt.",
   "index_order": "De tabbladen, in werkvolgorde",
   "index_more": "Eerst lezen",
   "index_note": "De tabbladen staan bovenin het venster in dezelfde volgorde. Rechtsboven in het venster opent **Help** deze pagina; de toets **F1** opent de uitleg van het tabblad waar je bent.",
-  "foot": "negconvert, de hulp hoort bij de versie van het programma waarmee je hem opende.",
+  "foot": "BWConvert, de hulp hoort bij de versie van het programma waarmee je hem opende.",
 },
 "en": {
-  "site": "negconvert help", "home": "Start", "prev": "Previous", "next": "Next", "other": "Nederlands", "other_lang": "nl",
-  "index_title": "negconvert: help",
-  "index_lead": "negconvert turns scanned negatives into positives. Here is what you do on each tab, in the order in which you finish a negative.",
+  "site": "BWConvert help", "home": "Start", "prev": "Previous", "next": "Next", "other": "Nederlands", "other_lang": "nl",
+  "index_title": "BWConvert: help",
+  "index_lead": "BWConvert makes black-and-white pictures from scanned negatives and from digital photos. Here is what you do on each tab, in the order in which you finish a negative.",
   "index_order": "The tabs, in the order of work",
   "index_more": "Read first",
   "index_note": "The tabs are at the top of the window in the same order. **Help**, top right in the window, opens these pages; the key **F1** opens the explanation of the tab you are on.",
-  "foot": "negconvert: this help belongs to the version of the program you opened it from.",
+  "foot": "BWConvert: this help belongs to the version of the program you opened it from.",
 },
 }
 
@@ -40,7 +40,7 @@ PAGES = {}
 # ------------------------------------------------------------------------------------------------------------------ Algemeen
 PAGES["general"] = {
 "nl": {"title": "Aan de slag", "short": "Een map openen, het venster, en hoe je instellingen bewaard worden.",
-"lead": "negconvert zet gescande negatieven (DNG, ARW of RW2) om naar positieven, zet ze recht, snijdt het kader uit en schrijft een PSD, TIFF, DNG of JPG. Voor zwart-wit rekent het met een model van gradatiepapier (Multigrade).",
+"lead": "BWConvert maakt zwart-witfoto's van gescande negatieven en van digitale opnames (camera-raw), door een model van gradatiepapier (Multigrade). Het zet negatieven om, snijdt het kader uit en schrijft een PSD, TIFF, DNG of JPG, of een contactvel om te printen.",
 "body": """
 ## Een map openen
 
@@ -53,9 +53,9 @@ Midden in het venster staat het omgezette beeld van het gekozen negatief, met on
 De tabbladen bovenin staan in de volgorde waarin je een negatief afwerkt:
 
 - [[film|Film]]: wat de film is (camera, film, ontwikkeling).
-- [[frame|Kader]]: de uitsnede, spiegelen en draaien, de lens van de scan.
+- [[frame|Kader]]: de uitsnede, spiegelen en draaien, de lens van de scan, het lichtveld.
 - [[conversion|Conversie]]: randmarge, filmbasis en de hele film instellen.
-- [[light|Licht]]: toon, zones, haze, texture, clarity en detail.
+- [[light|Adjust]]: toon, zones, haze, texture, clarity en detail.
 - [[retouch|Retouch]]: stof, haren en krassen.
 - [[burn-dodge|Burn & Dodge]]: delen van het beeld lichter of donkerder maken.
 - [[copy|Kopiëren]]: instellingen naar de rest van de film.
@@ -83,10 +83,10 @@ Alles wat je instelt wordt vanzelf bewaard, per negatief, in `negconvert-instell
 
 ## Opdrachtregel
 
-Naast het venster is er het commando `negconvert`: `negconvert bestand.dng` schrijft een PSD naast het bestand, `negconvert map/` doet een hele map, en met `--instellingen` gebruikt het wat in het venster is bewaard. `negconvert --help` toont alle opties. Wat je in het venster instelt kan het commando dus ook gebruiken.
+Naast het venster is er het commando `bwconvert`: `bwconvert bestand.dng` schrijft een PSD naast het bestand, `bwconvert map/` doet een hele map, en met `--instellingen` gebruikt het wat in het venster is bewaard. `bwconvert --help` toont alle opties. Wat je in het venster instelt kan het commando dus ook gebruiken.
 """, },
 "en": {"title": "Getting started", "short": "Opening a folder, the window, and how your settings are kept.",
-"lead": "negconvert turns scanned negatives (DNG, ARW or RW2) into positives, straightens them, cuts out the frame and writes a PSD, TIFF, DNG or JPG. For black and white it works with a model of graded paper (Multigrade).",
+"lead": "BWConvert turns scanned negatives (DNG, ARW or RW2) into positives, straightens them, cuts out the frame and writes a PSD, TIFF, DNG or JPG. For black and white it works with a model of graded paper (Multigrade).",
 "body": """
 ## Opening a folder
 
@@ -99,9 +99,9 @@ The middle of the window shows the converted picture of the chosen negative, wit
 The tabs at the top are in the order in which you finish a negative:
 
 - [[film|Film]]: what the film is (camera, film, development).
-- [[frame|Frame]]: the crop, mirroring and rotating, the scanning lens.
+- [[frame|Frame]]: the crop, mirroring and rotating, the scanning lens, the light field.
 - [[conversion|Conversion]]: border buffer, film base and setting the whole film.
-- [[light|Light]]: tone, zones, haze, texture, clarity and detail.
+- [[light|Adjust]]: tone, zones, haze, texture, clarity and detail.
 - [[retouch|Retouch]]: dust, hairs and scratches.
 - [[burn-dodge|Burn & Dodge]]: making parts of the picture lighter or darker.
 - [[copy|Copy]]: settings to the rest of the film.
@@ -129,16 +129,24 @@ Everything you set is kept by itself, per negative, in `negconvert-instellingen.
 
 ## Command line
 
-Besides the window there is the command `negconvert`: `negconvert file.dng` writes a PSD next to the file, `negconvert folder/` does a whole folder, and with `--instellingen` it uses what was saved in the window. `negconvert --help` shows all options (the command line stays Dutch).
+Besides the window there is the command `bwconvert`: `bwconvert file.dng` writes a PSD next to the file, `bwconvert folder/` does a whole folder, and with `--instellingen` it uses what was saved in the window. `bwconvert --help` shows all options (the command line stays Dutch).
 """, },
 }
 
 # ------------------------------------------------------------------------------------------------------------------ Film
 PAGES["film"] = {
-"nl": {"title": "Film", "short": "Gegevens over de film: camera, film, ontwikkeling.",
+"nl": {"title": "Film", "short": "Film of digitaal, en gegevens over de film: camera, film, ontwikkeling.",
 "lead": "Het eerste tabblad is voor wat je van de hele film weet. Het geldt voor de hele map, niet voor één foto.",
 "body": """
-## Opname
+## Film of digitaal
+
+Bovenaan kies je wat er in de map staat: **Film (gescande negatieven)** of **Digitaal (foto's uit de camera)**. De keuze wordt bij de map bewaard. Bij digitaal wordt elke foto eerst een zacht 'negatief' en gaat daarna door hetzelfde programma: Multigrade, de schuiven, de zones, Burn & Dodge en Retouch werken zoals bij film. Wat alleen bij film hoort (filmbasis, kader zoeken, lichtveld, ontwikkeling) is dan weg, en op [[light|Adjust]] komt **Digitale foto** erbij met ontwikkeling, witbalans en kleurfilters. Alleen camera-raw (DNG, ARW, RW2, NEF, RAF, CR2, CRW, PEF), geen JPG of TIFF.
+
+## Uit de foto's (bij digitaal)
+
+Camera, lens en datum hoef je bij digitale foto's niet in te vullen: ze worden uit de raws gelezen en staan onder **Uit de foto's**, met de datum van de eerste tot de laatste foto. Ze komen ook boven het contactvel. Bij elke foto staat onder de bestandsnaam wanneer en hoe hij is gemaakt: datum, brandpuntsafstand, diafragma, sluitertijd en ISO, voor zover de camera dat opschrijft (een lens zonder contacten heeft geen naam). Wat de fabrikant in zijn eigen hoekje van het bestand zet, zoals de lens van een Pentax of een Nikon, leest BWConvert met Exiv2; dat staat op de meeste Linux-computers al. Moet er iets anders staan, tik het dan onder **Zelf invullen**; leeg is wat de foto's zeggen.
+
+## Opname (bij film)
 
 - **Camera**, **Film** en **Filmformaat** (bijvoorbeeld *135*, *6x4,5*, *6x7*) en de **Datum** (meestal jaar en maand).
 - De knop **Kies** naast een veld toont wat je eerder hebt ingevuld, zodat je het niet steeds opnieuw typt.
@@ -153,15 +161,19 @@ Alles wordt direct bewaard in `film-info.json` in de map.
 ## Het filmformaat doet meer dan een notitie
 
 Het formaat bepaalt de vorm van het kader: een 135-negatief is 2:3, een 6x4,5 is 3:4, een 6x6 is 1:1, een 6x7 en een 4x5 zijn 4:5 en een 6x9 is 2:3. Heeft het programma één kant van het kader gevonden en de andere niet goed, dan geeft het formaat het kader zijn vorm. Het is hetzelfde veld als *Formaat* op [[frame|Kader]]. Zet het goed: staat er 135 bij een 6x7-film, dan wordt het kader in de vorm 2:3 geperst.
-
-## Kleur (alleen als je het aanzet)
-
-Onderaan kan een blok **Kleur** staan met de **preset** en de keuze **Grijs / Kleur** voor de hele film. Standaard is een film zwart-wit en is dat blok er niet. Wil je kleur gebruiken, zet dan bij [[settings|Instellingen]] het vinkje **Kleur tonen op het tabblad Film** aan. Staat er al een negatief van de film op kleur, dan blijft het blok altijd zichtbaar, zodat je het terug kunt zetten.
 """, },
-"en": {"title": "Film", "short": "What the film is: camera, film, development.",
+"en": {"title": "Film", "short": "Film or digital, and what the film is: camera, film, development.",
 "lead": "The first tab is for what you know about the whole film. It holds for the whole folder, not for one picture.",
 "body": """
-## Shooting
+## Film or digital
+
+At the top you choose what is in the folder: **Film (scanned negatives)** or **Digital (photos from the camera)**. The choice is kept with the folder. With digital every photo first becomes a soft 'negative' and then goes through the same program: Multigrade, the sliders, the zones, Burn & Dodge and Retouch work as with film. What only belongs to film (film base, finding the frame, light field, development) is gone, and [[light|Adjust]] gets **Digital photo** with development, white balance and color filters. Camera raws only (DNG, ARW, RW2, NEF, RAF, CR2, CRW, PEF), no JPG or TIFF.
+
+## From the photos (digital)
+
+With digital photos you do not have to fill in camera, lens or date: they are read from the raws and shown under **From the photos**, with the date from the first photo to the last. They also go above the contact sheet. With every photo, under its file name, it says when and how it was taken: date, focal length, aperture, shutter speed and ISO, as far as the camera wrote it down (a lens without contacts has no name). What the maker keeps in its own corner of the file, like the lens of a Pentax or a Nikon, BWConvert reads with Exiv2, which most Linux computers already have. If it should say something else, type it under **Fill in yourself**; empty is what the photos say.
+
+## Shooting (film)
 
 - **Camera**, **Film** and **Film format** (for example *135*, *6x4.5*, *6x7*) and the **Date** (usually year and month).
 - The **Choose** button next to a field shows what you filled in before, so you do not type it again.
@@ -176,10 +188,6 @@ Everything is kept at once in `film-info.json` in the folder.
 ## The film format does more than a note
 
 The format decides the shape of the frame: a 135 negative is 2:3, a 6x4.5 is 3:4, a 6x6 is 1:1, a 6x7 and a 4x5 are 4:5 and a 6x9 is 2:3. If the program found one side of the frame and not the other well, the format gives the frame its shape. It is the same field as *Format* on [[frame|Frame]]. Set it right: with 135 on a 6x7 film the frame is squeezed into the shape 2:3.
-
-## Color (only when you switch it on)
-
-At the bottom there can be a block **Color** with the **preset** and the choice **Grey / Color** for the whole film. By default a film is black and white and the block is not there. To use color, switch on **Show color on the Film tab** under [[settings|Settings]]. If a negative of the film is already in color, the block always stays visible, so that you can set it back.
 """, },
 }
 
@@ -210,6 +218,22 @@ Een negatief dat je met een objectief scant heeft de fouten van de scanlens, die
 - **Kleurfout verwijderen**: de kleurzoom wordt uit de scan geschat en gecorrigeerd.
 - De keuze geldt voor alle negatieven van de map.
 
+## Lichtveld (flatfield)
+
+Het licht van een lichtbak is nooit helemaal gelijk, en een lens laat aan de rand van het beeld wat minder licht door dan in het midden. Dat geeft een langzaam verloop van de helderheid over het hele beeld, dat bij zwart-wit een toonverloop wordt dat niet in het negatief zit (je ziet het in een egale lucht). Met een **foto van het licht alleen** (de filmhouder zonder film, met dezelfde camera, lens, diafragma en hetzelfde licht als de negatieven) haalt BWConvert dat eruit.
+
+- **Lichtveld**: kies een bewaard lichtveld voor de hele film, of *geen*. Met een lichtveld laat BWConvert de vignetteringscorrectie van het lensprofiel weg, want het lichtveld bevat die al. De vervorming en de kleurzoom van de lenscorrectie blijven werken.
+- **Nieuw lichtveld van een foto…**: kies een foto (DNG, ARW of RW2) van het licht. BWConvert meet hem, bewaart hem onder de naam die je intikte (leeg = de naam van de foto) en kiest hem voor de hele film. Elke nieuwe foto kan een nieuw lichtveld worden: een ander licht (koud licht, licht voor zwart-wit), een andere lens, een ander diafragma of een andere dag. Een lichtveld met dezelfde naam wordt vervangen.
+- **Meting van het licht**: hoeveel het licht in de hoeken en aan de randen afvalt (in stops), hoe de kleur van het licht over het beeld verandert, hoeveel ruimte er is tot overbelichting, en wat de randen van het venster (de rechte opening van de houder) zeggen over de vervorming van de lens en de stand van de camera. Het plaatje toont het afval: blauw is donkerder dan het midden, rood lichter.
+- **Advies bij de stand**: onder de meting staat wat de stand van het venster zegt, en wat niet. Het venster is de opening van de houder, niet de film, en die opening hoeft geen echte rechthoek te zijn. Het beeld draait de andere kant op dan de camera: staat het venster kloksgewijs gedraaid, draai de camera dan kloksgewijs (gezien van achteren) om hem recht op de houder te zetten. Dat hoeft niet: de film ligt in de houder nooit precies recht en BWConvert zet het kader van elk beeld toch recht. Lopen de randen meer dan 0,2° uit elkaar (een trapezium), dan is het de camera die niet haaks op de houder staat of de opening van de houder zelf; kijk op een scan of de rand van het filmbeeld net zo convergeert.
+- **Waar het lichtveld staat**: een lichtveld hoort bij een film en wordt bewaard in de map `lichtveld` naast de negatieven, zodat het meegaat als je de map kopieert of een back-up maakt, ongeacht wie is ingelogd. Een kopie staat ook in de bibliotheek van de gebruiker (`~/.config/negconvert/lichtveld`). Onder de keuze staat of het veld bij de film ligt; een veld dat alleen in de bibliotheek staat gaat erheen zodra de instellingen worden bewaard. Op de opdrachtregel: `lichtveld maak FOTO --film MAP`.
+- **Past het lichtveld bij de scan?** De houder komt bij elke film een beetje anders te staan, dus maak bij elke film een eigen opname van het licht (de houder zonder film) en een eigen lichtveld, met de film als naam. BWConvert vergelijkt de opening van de houder op de scan met die in het lichtveld (het midden, de draaiing en de maat) en waarschuwt onder het beeld, in het logboek en onder de keuze van het lichtveld als het veld naast de scan ligt: het midden meer dan 1,5 % van de lange zijde verschoven, meer dan 0,3° gedraaid (de draaiing komt van de boven- en onderrand van het venster), of een andere maat.
+- **Trapezium rechtzetten met het lichtveld** (onder de keuze van het lichtveld, standaard uit; `--trapezium`): zet de scan in perspectief recht zodat de randen van het venster weer evenwijdig zijn, in dezelfde stap als de lenscorrectie en dus zonder extra tijd. Zet het alleen aan als de rand van het filmbeeld net zo convergeert als het venster. Onder de keuze van het lichtveld staat een regel die dat voor het negatief dat open staat meet en zegt of rechtzetten helpt of het slechter maakt (op de opdrachtregel: `bwconvert lichtveld controleer NAAM BESTAND|MAP`). Op de eigen opstelling was het trapezium de houder, en maakte rechtzetten de rand van het filmbeeld slechter.
+- **Een stijve opstelling** (een diakopieerder, de Valoi easy120): de metingen veranderen dan niet van foto tot foto. Maak een lichtveld per houder en per lichtstand van de lichtbak (voor zwart-wit: White); de lichtbak is niet te dimmen, dus je regelt de belichting met de tijd.
+- Alleen het verlichte deel van de foto telt (de opening van de houder; de houder zelf is donker). Stof op de sensor en de korrel van de lichtbak worden gladgemaakt en niet gecorrigeerd.
+- Een lichtveld past bij scans van dezelfde camera met dezelfde beeldvorm. Een andere camera of een staande opname wordt geweigerd, met de reden onderin het beeld; een andere lens of een ander diafragma geeft een waarschuwing.
+- Op de opdrachtregel: `bwconvert lichtveld maak FOTO`, `meet`, `lijst`, `toon` en `wis`, en `--lichtveld "NAAM"` bij het omzetten.
+
 ## Wissen
 
 Onderaan staan **Instellingen van deze foto wissen** en **Instellingen van de hele film wissen**. Je krijgt eerst een vraag, en daarna kun je het wissen ongedaan maken. Alles gaat terug naar de beginwaarden: alle schuiven in het midden, op 0. Bij de hele film gaat ook de filmbasis weg; wat de film is (camera, film...) blijft. Voor het wissen van een hele film komt er in de map een kopie van de twee bestanden.
@@ -239,6 +263,22 @@ A negative that you scan with a lens has the errors of the scanning lens, which 
 - **Remove color fringing**: the color fringes are estimated from the scan and corrected.
 - The choice holds for all negatives of the folder.
 
+## Light field (flat field)
+
+The light of a light box is never perfectly even, and a lens lets a little less light through at the edge of the frame than in the middle. That gives a slow change of brightness over the whole picture, which in black and white becomes a tone gradient that is not in the negative (you see it in an even sky). With a **photo of the light alone** (the film holder without film, made with the same camera, lens, aperture and light as the negatives) BWConvert takes it out.
+
+- **Light field**: choose a kept light field for the whole film, or *none*. With a light field BWConvert leaves out the lens profile's vignetting correction, because the light field holds it already. The distortion and the color fringing of the lens correction keep working.
+- **New light field from a photo…**: choose a photo (DNG, ARW or RW2) of the light. BWConvert measures it, keeps it under the name you typed (empty = the name of the photo) and chooses it for the whole film. Every new photo can become a new light field: another light (cold light, light for black and white), another lens, another aperture or another day. A light field of the same name is replaced.
+- **Measurement of the light**: how much the light falls off in the corners and at the edges (in stops), how the color of the light changes over the picture, how much room there is before overexposure, and what the edges of the window (the straight opening of the holder) say about the distortion of the lens and the position of the camera. The map shows the falloff: blue is darker than the middle, red lighter.
+- **Advice on the position**: under the measurement it says what the position of the window tells, and what it does not. The window is the holder's opening, not the film, and that opening need not be a true rectangle. The picture turns the other way than the camera: if the window is turned clockwise, turn the camera clockwise (seen from behind) to put it square to the holder. You need not: the film never lies exactly straight in the holder and BWConvert straightens the frame of every picture anyway. If the edges run more than 0.2° out of parallel (a trapezium), it is the camera not square to the holder or the holder's opening itself; look on a scan whether the edge of the film frame converges the same way.
+- **Where the light field is kept**: a light field belongs to a film and is kept in the folder `lichtveld` next to the negatives, so it goes along when you copy or back up the folder, whoever is logged in. A copy also lies in the user's library (`~/.config/negconvert/lichtveld`). Under the choice it says whether the field lies with the film; one that lies only in the library goes there as soon as the settings are saved. On the command line: `lichtveld maak PHOTO --film FOLDER`.
+- **Does the light field fit the scan?** The holder is put back a little differently for every film, so make a recording of the light (the holder without film) and a light field for each film, named after the film. BWConvert compares the holder's opening on the scan with the one in the light field (the middle, the turn and the size) and warns under the picture, in the log and under the light field choice when the field lies beside the scan: the middle moved more than 1.5 % of the long side, turned more than 0.3° (the turn comes from the top and bottom edges of the window), or another size.
+- **Straighten the trapezium with the light field** (under the light field choice, off by default; `--trapezium`): puts the scan right in perspective so the edges of the window are parallel again, in the same step as the lens correction and so at no extra time. Only turn it on if the edge of the film frame converges as the window does. Under the light field choice a line measures that for the negative that is open and says whether straightening helps or makes it worse (on the command line: `bwconvert lichtveld controleer NAME FILE|FOLDER`). On the author's own set-up the trapezium was the holder, and straightening made the edge of the film frame worse.
+- **A rigid set-up** (a slide duplicator, the Valoi easy120): the measurements then do not change from photo to photo. Make a light field per holder and per light mode of the light box (for black and white: White); the light box cannot be dimmed, so you set the exposure with the time.
+- Only the lit part of the photo counts (the opening of the holder; the holder itself is dark). Dust on the sensor and the grain of the light box are smoothed away and not corrected.
+- A light field fits scans from the same camera with the same shape of picture. Another camera or a portrait shot is refused, with the reason at the bottom of the picture; another lens or aperture gives a warning.
+- On the command line: `bwconvert lichtveld maak PHOTO`, `meet`, `lijst`, `toon` and `wis`, and `--lichtveld "NAME"` when converting.
+
 ## Clearing
 
 At the bottom are **Clear the settings of this picture** and **Clear the settings of the whole film**. You are asked first, and afterwards you can undo the clearing. Everything goes back to its beginning values: all sliders in the middle, at 0. For a whole film the film base goes too; what the film is (camera, film...) stays. Before a whole film is cleared, a copy of the two files is made in the folder.
@@ -261,24 +301,27 @@ De filmbasis is de blanke film, het onbelichte negatief, zoals dat tussen twee f
 - Het programma zoekt per negatief zelf een stuk blanke film (filmrand of houderopening). Lukt dat niet, dan neemt het het dunste deel van het beeld zelf, en dat is niet de filmbasis; het venster waarschuwt daarvoor.
 - Beter is het zelf te kiezen: **Kies filmbasis in de scan** opent de hele scan. Sleep een kader over een stuk blanke film (tussen twee foto's, langs de rand). Daarna kies je **Voor de hele film**, **Alleen dit negatief** of **Verwerpen**.
 - **Filmbasis van de film wissen** haalt hem weg; **Dit negatief terug naar de film** laat een negatief weer de filmbasis van de film gebruiken.
+- **Zwart-wit film: kanalen gelijktrekken op de filmbasis** (standaard aan, onder *Voor de conversie (meting)*; `--geenmono` zet het uit): zilver is grijs, dus na aftrek van de filmbasis laten rood, groen en blauw hetzelfde beeld zien. Het programma schat hun verhouding uit het beeld en maakt de kanalen gelijk. Zo is het beeld ook in kleur zuiver neutraal (er is geen kleurtemperatuur te kiezen) en rustiger: ongeveer 11 % minder ruis dan met alleen de helderheid van de ruwe waarden. Zet het uit voor kleurenfilm.
+- **Controle van de scanbelichting**: onder de filmbasis staat hoe ver de filmbasis van de volle schaal van de sensor ligt (doel 85 %) en wat je kunt veranderen in derde stops en in stappen van je camera, met de winst in ruis. Op de opdrachtregel: `bwconvert scancontrole BESTAND|MAP`.
 - **Meet de hele film** leest alle negatieven (ongeveer 3 seconden per negatief) en zoekt het lichtste; dat is de filmbasis. **Gebruik dit zwart voor de hele film** zet hem. Bij elk negatief staat ook het bereik in stops. Een echt stuk blanke film met de hand kiezen blijft nauwkeuriger.
 
 ## Gradatie en helderheid voor de hele film
 
-De knop **Hele film instellen: gradatie en helderheid** staat er zodra de filmbasis voor de hele film is gekozen. Hij werkt alleen voor negatieven op Multigrade (zie [[light|Licht]]).
+De knop **Hele film instellen: gradatie en helderheid** staat er zodra de filmbasis voor de hele film is gekozen. Hij werkt alleen voor negatieven op Multigrade (zie [[light|Adjust]]).
 
 - Het programma meet elk negatief (ongeveer 6 seconden per negatief) en stelt per negatief een **gradatie**, een **Helderheid** en **vaste zwart- en witpunten** voor.
 - **Zwart en wit liggen vast**: zwart is de filmbasis, maar niet bij een plat negatief; ligt het dunste deel van het beeld meer dan 0,1 boven de filmbasis, dan ligt zwart een stapje onder dat dunste deel. Wit is het dichtste deel van het negatief, waar geen onderscheid meer te maken is. De afdruk haalt precies zuiver zwart en zuiver wit, welke gradatie je ook kiest.
 - De **gradatie** volgt de regel van Ilford voor het bereik van zwart tot wit.
-- De **Helderheid** zet de middentoon van het beeld op middengrijs (zone V), met een curve die zwart en wit laat staan. **De lucht telt niet mee**: is er veel lucht, dan bepaalt het land de middentoon en blijft de lucht licht. De lucht wordt herkend aan de bovenkant van het beeld, dus draai het negatief eerst goed.
+- De **Helderheid** zet de middentoon van het beeld op middengrijs (zone V), met een curve die zwart en wit laat staan. Lichter maken doet het voorstel tot hooguit +20, want meer tilt de schaduwen zo ver op dat een zachte gradatie flets wordt; een donker beeld blijft dus onder middengrijs. Met de hand kan de schuif verder. **De lucht telt niet mee**: is er veel lucht, dan bepaalt het land de middentoon en blijft de lucht licht. De lucht wordt herkend aan de bovenkant van het beeld, dus draai het negatief eerst goed.
 - Een leeg negatief (alleen filmbasis) en negatieven op een ander profiel blijven zoals ze zijn.
+- **Helderheid voorstellen alleen uit delen met detail** (optioneel, standaard uit): vlakke delen (een heldere lucht, een muur, een zwarte achtergrond) tellen dan niet mee voor de middentoon. Op tien negatieven verschoof het voorstel gemiddeld een kwart stop, hooguit een derde stop.
 - Je krijgt eerst een **voorstel**. Er verandert niets voordat je **Gradaties overnemen** kiest; **Verwerpen** gooit het weg, en **Gradatie en helderheid van N negatieven terugzetten** zet de oude waarden terug.
 
 ## Aanbevolen volgorde
 
 1. Kies de filmbasis voor de hele film (met de hand in de scan, of met **Meet de hele film**).
 2. Kies **Hele film instellen** en neem het voorstel over.
-3. Werk afwijkende negatieven bij op [[light|Licht]] met **Helderheid** (de middentoon) of **Belichting** (alles lichter of donkerder): zwart en wit blijven vast.
+3. Werk afwijkende negatieven bij op [[light|Adjust]] met **Helderheid** (de middentoon) of **Belichting** (alles lichter of donkerder): zwart en wit blijven vast.
 
 ## Wissen
 
@@ -298,24 +341,27 @@ The film base is the clear film, the unexposed negative, as it lies between two 
 - For each negative the program looks for a piece of clear film itself (film edge or holder opening). If that fails it takes the thinnest part of the picture itself, and that is not the film base; the window warns about it.
 - It is better to choose it yourself: **Pick the film base on the scan** opens the whole scan. Drag a frame over a piece of clear film (between two pictures, along the edge). Then choose **For the whole film**, **This negative only** or **Discard**.
 - **Clear the film's base** takes it away; **Back to the film's for this negative** lets a negative use the film base of the film again.
+- **Black and white film: make the channels agree on the film base** (on by default, under *Before the conversion (measuring)*; `--geenmono` turns it off): silver is grey, so once the film base is taken away, red, green and blue show the same picture. The program estimates their ratio from the picture and makes the channels equal. The picture is then exactly neutral in color too (there is no color temperature to choose) and quieter: about 11 % less noise than with the brightness of the raw values alone. Turn it off for color film.
+- **Check of the scan exposure**: under the film base it shows how far the film base is from the sensor's full scale (target 85 %) and what you can change, in thirds of a stop and in steps of your camera, with the gain in noise. On the command line: `bwconvert scancontrole FILE|FOLDER`.
 - **Measure the whole film** reads all negatives (about 3 seconds each) and looks for the lightest; that is the film base. **Use this black for the whole film** sets it. Each negative also shows its range in stops. Choosing a real piece of clear film by hand stays more accurate.
 
 ## Grade and brightness for the whole film
 
-The button **Set the whole film: grade and brightness** is there as soon as the film base is chosen for the whole film. It works only for negatives on Multigrade (see [[light|Light]]).
+The button **Set the whole film: grade and brightness** is there as soon as the film base is chosen for the whole film. It works only for negatives on Multigrade (see [[light|Adjust]]).
 
 - The program measures every negative (about 6 seconds each) and proposes for each a **grade**, a **Brightness** and **fixed black and white points**.
 - **Black and white are fixed**: black is the film base, but not for a flat negative; if the thinnest part of the picture lies more than 0.1 above the film base, black lies a step below that thinnest part. White is the densest part of the negative, where no tones can be told apart any more. The print reaches pure black and pure white exactly, whatever grade you choose.
 - The **grade** follows Ilford's rule for the range from black to white.
-- The **Brightness** puts the middle tone of the picture at middle grey (zone V), with a curve that leaves black and white where they are. **The sky does not count**: with much sky the land decides the middle tone and the sky stays light. The sky is recognised at the top of the picture, so turn the negative the right way first.
+- The **Brightness** puts the middle tone of the picture at middle grey (zone V), with a curve that leaves black and white where they are. The proposal lightens by +20 at most, as more lifts the shadows until a soft grade looks flat; a dark picture therefore stays below middle grey. By hand the slider goes further. **The sky does not count**: with much sky the land decides the middle tone and the sky stays light. The sky is recognised at the top of the picture, so turn the negative the right way first.
 - A blank negative (only film base) and negatives on another profile stay as they are.
+- **Propose the brightness from parts with detail only** (optional, off by default): flat parts (a clear sky, a wall, a black background) then do not count for the middle tone. On ten negatives the proposal moved a quarter of a stop on average, a third of a stop at most.
 - You first get a **proposal**. Nothing changes until you choose **Take the grades**; **Discard** throws it away, and **Put back grade and brightness of N negatives** puts the old values back.
 
 ## Recommended order
 
 1. Choose the film base for the whole film (by hand on the scan, or with **Measure the whole film**).
 2. Choose **Set the whole film** and take the proposal.
-3. Adjust deviating negatives on [[light|Light]] with **Brightness** (the middle tone) or **Exposure** (everything lighter or darker): black and white stay fixed.
+3. Adjust deviating negatives on [[light|Adjust]] with **Brightness** (the middle tone) or **Exposure** (everything lighter or darker): black and white stay fixed.
 
 ## Clearing
 
@@ -325,13 +371,23 @@ At the bottom are the same clear buttons as on [[frame|Frame]]: **Clear the sett
 
 # ------------------------------------------------------------------------------------------------------------------ Licht
 PAGES["light"] = {
-"nl": {"title": "Licht", "short": "Toon, zones, haze, texture, clarity en detail.",
+"nl": {"title": "Adjust", "short": "Toon, zones, haze, texture, clarity en detail; bij digitaal ook witbalans en kleurfilters.",
 "lead": "Hier maak je het beeld af: de toon, de zones, en de laatste lokale correcties. De curve laat zien wat je instellingen met de toon doen.",
 "body": """
+## Digitale foto
+
+Dit blok staat er alleen in een map die op [[film|Film]] op **Digitaal** staat.
+
+- **Ontwikkeling** (−100 tot +100): hoe hard het 'negatief' van de foto is, naar rechts meer contrast en naar links vlakker. Op 0 is het iets zachter dan een gewone film, want een digitale opname heeft meer bereik dan een negatief. Wat de camera als middengrijs mat, komt net onder zone V, bij elke gradatie, en de schaduwen zijn al wat dieper gezet; alle schuiven werken vanaf daar.
+- **Grijs maken uit**: *Zoals het oog* (standaard), *Zoals panchromatische film* (rood, groen en blauw even zwaar; ook met een echt geel of oranje filter voor de lens), of **alleen de rode, groene of blauwe pixels** van de Bayer-sensor. Die laatste drie zijn voor een echt, sterk filter voor de lens: daarachter komt bijna al het licht op één soort pixel. Witbalans en de filterschuiven doen dan niets.
+- **Witbalans**: zoals de camera stond, Daglicht, Bewolkt, Schaduw, Gloeilamp, Tl-licht, of zelf met kleurtemperatuur en tint. **Meet op iets grijs in de foto** en klik op een stoep, beton of een grijze muur: het programma rekent temperatuur en tint uit. Ook in zwart-wit maakt de witbalans uit: ze verandert hoe licht elke kleur als grijs wordt.
+- **Kleurfilter**: drie schuiven, *cyaan / rood*, *groen / magenta* en *geel / blauw*, met knoppen voor geel, oranje, rood, groen en blauw. Wat naar de kleur van het filter neigt wordt lichter, het tegenovergestelde donkerder: een rood filter maakt een blauwe lucht donker, een groen filter maakt blad licht. Grijs blijft grijs, dus de belichting loopt niet weg.
+
 ## Toon en licht
 
-- **Tooncurve (Tone Profile)**: **Multigrade** is de standaard, een model van gradatiepapier voor zwart-wit (bij kleur geldt de tooncurve van de preset). Daarnaast staan Linear, Linear + Gamma en de profielen van LightCraft (Lab, Cinematic...).
+- **Tooncurve (Tone Profile)**: **Multigrade** is de standaard, een model van gradatiepapier voor zwart-wit. Daarnaast staan Linear, Linear + Gamma en de profielen van LightCraft (Lab, Cinematic...).
 - **Gradatie (00 = zacht, 5 = hard)** bij Multigrade: de gradatie van het papier. Onder de schuif staat het dichtheidsbereik van dit negatief en welke gradatie Ilford daarbij adviseert; de middentoon blijft staan als je van gradatie wisselt. Bij een leeg negatief staat er dat het wordt afgedrukt als een gewoon negatief van de film: zwart, zoals de filmrand. Bij Linear + Gamma staan **Papiergamma** en een **Gradatie** die het beeld harder of zachter maakt rond zijn eigen midden.
+- **Zachte aanloop in de lichten** bij Multigrade (0 = zoals voorheen): echt papier loopt langzamer op uit papierwit dan het diept in het zwart. Meer geeft zachtere lichten. Zonder *zwart en wit vast* worden ook de schaduwen dieper en blijft de middentoon ongeveer staan; met *zwart en wit vast* blijven de schaduwen ongeveer en wordt de middentoon iets lichter. Op de opdrachtregel: `--papierzacht X` (0 tot 1).
 - De **curve** toont de invoer onderaan en de uitvoer opzij, met het histogram erachter. Alles wat als curve werkt zit erin: Belichting, Helderheid, Contrast, Schaduwen, Witclip, Zwartclip, de zones en meer. Linksboven staat het aandeel zwart, rechtsboven het aandeel wit.
 - **Belichting (Exposure)** loopt van −1,5 tot +1,5 stops en maakt alles lichter of donkerder.
 - **Helderheid (Brightness)** verplaatst de middentonen langs een curve die zwart en wit laat staan. Bij Multigrade loopt ze van −100 tot +100, bij de andere profielen van −50 tot +50.
@@ -354,21 +410,27 @@ Dezelfde bewerkingen als in LightCraft, op het eindbeeld: **Haze** haalt nevel w
 - **Verscherpen (%)** met een **straal** in pixels van het volle formaat, **Detail** (laag = geen halo's langs harde randen) en **Masker** (spaart vlakke delen en korrel).
 - Verscherpen beoordeel je op 100 %: in een verkleind voorbeeld doet een straal onder de 0,4 pixel niets.
 
-## Kleur
-
-Alleen bij een negatief dat op kleur staat: **Witbalans**, **Auto-neutraal**, **Temp**, **Tint**, **Voor-verzadiging**, **Verzadiging**, **Kleurmodel** en de **Kleurbalans** van mids, highs en shadows. Bij zwart-wit doen de kleurinstellingen niets.
-
 ## Onder het beeld
 
 De balk met **Zones** en **Clipping** (zie [[general|Aan de slag]]) helpt bij het beoordelen: rood is wit zonder tekening, blauw is zwart zonder tekening. Staat er "waarschijnlijk flets", dan heeft het beeld geen zuiver wit of zwart.
 """, },
-"en": {"title": "Light", "short": "Tone, zones, haze, texture, clarity and detail.",
+"en": {"title": "Adjust", "short": "Tone, zones, haze, texture, clarity and detail; for digital also white balance and color filters.",
 "lead": "Here you finish the picture: the tone, the zones and the last local corrections. The curve shows what your settings do to the tone.",
 "body": """
+## Digital photo
+
+This block is only there in a folder that is set to **Digital** on [[film|Film]].
+
+- **Development** (−100 to +100): how hard the 'negative' of the photo is, to the right more contrast and to the left flatter. At 0 it is a little softer than a normal film, because a digital photo has more range than a negative. What the camera measured as middle grey comes out just under zone V, at every grade, and the shadows are already set a little deeper; all sliders work from there.
+- **Make the grey from**: *As the eye sees it* (default), *As panchromatic film* (red, green and blue alike; also with a real yellow or orange filter on the lens), or **only the red, green or blue pixels** of the Bayer sensor. Those last three are for a real, strong filter on the lens: behind it nearly all the light lands on one kind of pixel. White balance and the filter sliders do nothing then.
+- **White balance**: as the camera was set, Daylight, Cloudy, Shade, Tungsten, Fluorescent, or by hand with temperature and tint. **Measure on something grey in the photo** and click on a pavement, concrete or a grey wall: the program works out temperature and tint. In black and white the white balance matters too: it changes how light every color becomes as grey.
+- **Color filter**: three sliders, *cyan / red*, *green / magenta* and *yellow / blue*, with buttons for yellow, orange, red, green and blue. What leans to the color of the filter gets lighter, the opposite darker: a red filter darkens a blue sky, a green filter lightens leaves. Grey stays grey, so the exposure does not wander.
+
 ## Tone and light
 
-- **Tone curve (Tone Profile)**: **Multigrade** is the default, a model of graded paper for black and white (for color the preset's own tone curve applies). Next to it are Linear, Linear + Gamma and LightCraft's profiles (Lab, Cinematic...).
+- **Tone curve (Tone Profile)**: **Multigrade** is the default, a model of graded paper for black and white. Next to it are Linear, Linear + Gamma and LightCraft's profiles (Lab, Cinematic...).
 - **Grade (00 = soft, 5 = hard)** on Multigrade: the grade of the paper. Under the slider is the density range of this negative and which grade Ilford advises for it; the middle tone stays where it is when you change grade. For a blank negative it says it is printed as a normal negative of the film: black, like the film edge. On Linear + Gamma there are **Paper gamma** and a **Grade** that makes the picture harder or softer around its own middle.
+- **Soft toe in the highlights** on Multigrade (0 = as before): real paper climbs from paper white more slowly than it closes into the black. More gives gentler highlights. Without *black and white fixed* the shadows get deeper too and the middle tone stays about where it is; with *black and white fixed* the shadows stay about the same and the middle tone gets a little lighter. On the command line: `--papierzacht X` (0 to 1).
 - The **curve** shows the input along the bottom and the output up the side, with the histogram behind it. Everything that acts as a curve is in it: Exposure, Brightness, Contrast, Darks, White clip, Black clip, the zones and more. Top left is the share of black, top right the share of white.
 - **Exposure** runs from −1.5 to +1.5 stops and makes everything lighter or darker.
 - **Brightness** moves the middle tones along a curve that leaves black and white where they are. On Multigrade it runs from −100 to +100, on the other profiles from −50 to +50.
@@ -390,10 +452,6 @@ The same operations as in LightCraft, on the finished picture: **Haze** removes 
 - **Local contrast** (minus = softer) with a **radius** in percent of the long side.
 - **Sharpening (%)** with a **radius** in pixels at full size, **Detail** (low = no halos along hard edges) and **Masking** (spares flat areas and grain).
 - Judge sharpening at 100 %: in a reduced preview a radius under 0.4 pixel does nothing.
-
-## Color
-
-Only for a negative that is in color: **White balance**, **Auto neutral**, **Temp**, **Tint**, **Pre-saturation**, **Saturation**, **Color model** and the **Color balance** of mids, highs and shadows. For black and white the color settings do nothing.
 
 ## Under the picture
 
@@ -503,7 +561,7 @@ PAGES["burn-dodge"] = {
 - **Lichter/donkerder in stops**: een stop is een stop; het licht wordt in lineair licht toegevoegd.
 - **Contrast (papiergraad)**: het contrast draait om de gemiddelde toon van de selectie.
 - **Licht vóór de toonkromme (houdt tekening in lichten)** (bij een lucht-selectie standaard aan): het licht gaat naar het negatief, zoals onder een vergroter. Een heldere lucht die door belichting, helderheid of contrast is afgeknepen heeft in de scan nog wolken; met het licht vóór de curve komen die terug.
-- **Zones in deze selectie**: dezelfde elf zoneschuiven als op [[light|Licht]], maar alleen binnen de selectie, met een eigen veer. Zo kun je in een stuk lucht de zones van de rest van de lucht lager zetten en de zones van de wolken op 0 laten.
+- **Zones in deze selectie**: dezelfde elf zoneschuiven als op [[light|Adjust]], maar alleen binnen de selectie, met een eigen veer. Zo kun je in een stuk lucht de zones van de rest van de lucht lager zetten en de zones van de wolken op 0 laten.
 
 ## Opgeslagen en geëxporteerd
 
@@ -531,7 +589,7 @@ De selecties staan per negatief in `negconvert-instellingen.json`; er wordt niet
 - **Lighter/darker in stops**: a stop is a stop; the light is added in linear light.
 - **Contrast (paper grade)**: the contrast turns round the average tone of the selection.
 - **Light before the tone curve (keeps detail in highlights)** (on by default for a sky selection): the light goes to the negative, as under an enlarger. A bright sky that exposure, brightness or contrast clipped still has clouds in the scan; with the light before the curve they come back.
-- **Zones in this selection**: the same eleven zone sliders as on [[light|Light]], but only inside the selection, with a feather of their own. That way, in a piece of sky you can lower the zones of the rest of the sky and leave the zones of the clouds at 0.
+- **Zones in this selection**: the same eleven zone sliders as on [[light|Adjust]], but only inside the selection, with a feather of their own. That way, in a piece of sky you can lower the zones of the rest of the sky and leave the zones of the clouds at 0.
 
 ## Kept and exported
 
@@ -548,7 +606,7 @@ PAGES["copy"] = {
 
 1. **Van** is het negatief dat open staat.
 2. Kies bij **Naar** alle andere negatieven van de film, of één negatief.
-3. Kies bij **Wat** de groepen die mee moeten. Beweeg over een groep voor een uitleg. De groepen zijn: *Spiegelen en draaien*, *Lenscorrectie*, *Film en uitvoer* (preset, grijs of kleur, tooncurve, gradatie, clips, meetrand, filmbasis), *Licht en toon*, *Zones*, *Kleur*, *Haze, texture en clarity*, *Detail*, *Stof en haren (automatisch)*, *Kader* en *Plekjes en selecties*.
+3. Kies bij **Wat** de groepen die mee moeten. Beweeg over een groep voor een uitleg. De groepen zijn: *Spiegelen en draaien*, *Lenscorrectie*, *Film en uitvoer* (preset, tooncurve, gradatie, clips, meetrand, filmbasis), *Licht en toon*, *Zones*, *Digitale foto*, *Haze, texture en clarity*, *Detail*, *Stof en haren (automatisch)*, *Kader* en *Plekjes en selecties*.
 4. Klik op **Kopiëren**. De statusregel zegt naar hoeveel negatieven het ging en hoeveel instellingen veranderden.
 
 ## Handige knoppen
@@ -567,7 +625,7 @@ De groepen die je niet aanvinkt blijven bij de andere foto's zoals ze waren. Wat
 
 1. **From** is the negative that is open.
 2. Under **To** choose all other negatives of the film, or one negative.
-3. Under **What** choose the groups that should come along. Move over a group for an explanation. The groups are: *Mirror and rotate*, *Lens correction*, *Film and output* (preset, grey or color, tone curve, grade, clips, measuring border, film base), *Light and tone*, *Zones*, *Color*, *Haze, texture and clarity*, *Detail*, *Dust and hairs (automatic)*, *Frame* and *Spots and selections*.
+3. Under **What** choose the groups that should come along. Move over a group for an explanation. The groups are: *Mirror and rotate*, *Lens correction*, *Film and output* (preset, tone curve, grade, clips, measuring border, film base), *Light and tone*, *Zones*, *Digital photo*, *Haze, texture and clarity*, *Detail*, *Dust and hairs (automatic)*, *Frame* and *Spots and selections*.
 4. Click **Copy**. The status line says to how many negatives it went and how many settings changed.
 
 ## Useful buttons
@@ -592,6 +650,7 @@ PAGES["export"] = {
 - **TIFF**: 16-bit en vlak (zonder lagen), met alle correcties. Bij zwart-wit standaard drie gelijke kanalen (RGB), omdat sommige printprogramma's een 16-bit TIFF met één grijs kanaal niet lezen; kies *Kanalen: Grijs* voor één kanaal. Compressie is standaard *ZIP*; *LZW* en *geen* kunnen ook. Komt in `tiff/`.
 - **DNG**: lineair, 16-bit float, om verder te werken in darktable of LightCraft. Komt in `dng/`.
 - **JPG**: 8-bit, klein bestand om te delen of te versturen, op volle grootte. **Kwaliteit** van 1 tot 100 % (begint op 90 %): hoger bewaart meer detail en korrel, boven 90 % groeit het bestand snel met weinig zichtbaar verschil. Komt in `jpg/`.
+- **Kleurprofiel**: PSD, TIFF en JPG dragen het sRGB-profiel (bij één kanaal een grijsprofiel met dezelfde curve), zodat elk programma de tonen hetzelfde toont. Het beeld zelf verandert er niet door.
 
 ## Bestaande bestanden
 
@@ -603,6 +662,16 @@ PAGES["export"] = {
 - **Hele film omzetten** verwerkt alle negatieven met hun eigen instellingen; het vraagt altijd eerst wat er geschreven moet worden. Bovenin staan dan de voortgang en een knop **Stop**.
 - Het blok **Negatieven kiezen voor het omzetten** (standaard dicht) klapt uit tot een lijst met een vinkje per negatief, met **Alles** en **Niets**. Zijn niet alle negatieven gekozen, dan staat er op de knop "N van de M negatieven omzetten" en worden alleen die omgezet. De keuze geldt voor de map die open is en wordt niet bewaard.
 - In de filmstrook betekent **klaar** dat er een PSD, TIFF, DNG of JPG van is.
+
+## Contactvel om te printen
+
+Onder **Contactvel om te printen** maak je een vel met alle foto's van de map klein naast elkaar, elk zoals hij met zijn eigen instellingen wordt: het kader, de gradatie, de schuiven, burn & dodge. Boven staan de map en wat je op [[film|Film]] hebt ingevuld, onder elke foto de bestandsnaam.
+
+1. Kies **A4** of **A3** en hoeveel er **naast elkaar** staan. Met 6 naast elkaar past een film van 36 op één A4; past het niet, dan komen er meer bladzijden.
+2. Wil je er maar een paar op, vink de rest uit bij *kiezen voor het omzetten en het contactvel*.
+3. **Contactvel maken** duurt ongeveer een minuut voor een film. De PDF (300 dpi) komt in de map `contactvel` naast de foto's; een vel dat er al is blijft staan. **Openen om te printen** opent hem.
+
+Stofverwijdering en verscherpen zitten niet in een contactvel. Op de opdrachtregel: `bwconvert contactvel MAP` (met `--a3`, `--kolommen N`, `--zonder-namen`, `--out BESTAND.pdf`).
 """, },
 "en": {"title": "Export", "short": "Writing PSD, TIFF, DNG or JPG, for one negative or the whole film.",
 "lead": "Here you write the results. What is written is off by default: you choose it yourself, and it is not kept per negative.",
@@ -613,6 +682,7 @@ PAGES["export"] = {
 - **TIFF**: 16-bit and flat (no layers), with all corrections. For black and white three equal channels (RGB) by default, because some print programs do not read a 16-bit TIFF with one grey channel; choose *Channels: Grey* for one channel. Compression is *ZIP* by default; *LZW* and *none* are possible too. Goes in `tiff/`.
 - **DNG**: linear, 16-bit float, to go on with in darktable or LightCraft. Goes in `dng/`.
 - **JPG**: 8-bit, a small file to share or send, at full size. **Quality** from 1 to 100 % (starts at 90 %): higher keeps more detail and grain, above 90 % the file grows quickly with little visible difference. Goes in `jpg/`.
+- **Color profile**: PSD, TIFF and JPG carry the sRGB profile (a grey profile with the same curve for one channel), so every program shows the tones the same. The picture itself does not change.
 
 ## Existing files
 
@@ -624,32 +694,34 @@ PAGES["export"] = {
 - **Convert whole film** processes all negatives with their own settings; it always asks first what should be written. At the top you then see the progress and a **Stop** button.
 - The block **Choose the negatives to convert** (closed by default) unfolds to a list with a tick per negative, with **All** and **None**. If not all negatives are chosen, the button says "Convert N of the M negatives" and only those are converted. The choice holds for the folder that is open and is not kept.
 - In the film strip **done** means a PSD, TIFF, DNG or JPG of it exists.
+
+## Contact sheet to print
+
+Under **Contact sheet to print** you make a sheet with all pictures of the folder small and side by side, each as it comes out with its own settings: the frame, the grade, the sliders, burn & dodge. Above them are the folder and what you filled in on [[film|Film]], under every picture the file name.
+
+1. Choose **A4** or **A3** and how many go **side by side**. With 6 side by side a film of 36 fits on one A4; if it does not fit, there are more pages.
+2. If you want only some on it, untick the rest under *choose for converting and for the contact sheet*.
+3. **Make contact sheet** takes about a minute for a film. The PDF (300 dpi) goes into the folder `contactsheet` next to the pictures; a sheet that is already there stays. **Open to print** opens it.
+
+Dust removal and sharpening are not in a contact sheet. On the command line: `bwconvert contactvel FOLDER` (with `--a3`, `--kolommen N`, `--zonder-namen`, `--out FILE.pdf`).
 """, },
 }
 
 # ------------------------------------------------------------------------------------------------------------------ Instellingen
 PAGES["settings"] = {
-"nl": {"title": "Instellingen", "short": "De taal van het venster en of kleur getoond wordt.",
+"nl": {"title": "Instellingen", "short": "De taal van het venster.",
 "lead": "De instellingen van het venster zelf, niet van een negatief of een film.",
 "body": """
 ## Taal / Language
 
 Kies **Nederlands** of **English**. De keuze geldt voor het venster en de meldingen (ook de regel onder het beeld en de laagnamen in een PSD die je dan maakt), gaat meteen in en wordt bewaard. Wat je zelf invult en bewaarde namen (zoals een selectie "Lucht") veranderen niet. De opdrachtregel blijft Nederlands. De Help opent in de taal van het venster.
-
-## Kleur
-
-**Kleur tonen op het tabblad Film** is standaard uit, want standaard is een film zwart-wit. Zet je het aan, dan krijgt [[film|Film]] onderaan een blok **Kleur** met de preset en de keuze Grijs / Kleur voor de hele film. Een film waarvan een negatief op kleur staat laat dat blok altijd zien. Aan de omzetting zelf verandert het vinkje niets.
 """, },
-"en": {"title": "Settings", "short": "The language of the window and whether color is shown.",
+"en": {"title": "Settings", "short": "The language of the window.",
 "lead": "The settings of the window itself, not of a negative or a film.",
 "body": """
 ## Language / Taal
 
 Choose **Nederlands** or **English**. The choice holds for the window and its messages (also the line under the picture and the layer names in a PSD you make then), takes effect at once and is kept. What you fill in yourself and saved names (such as a selection "Sky") do not change. The command line stays Dutch. Help opens in the language of the window.
-
-## Color
-
-**Show color on the Film tab** is off by default, because by default a film is black and white. Switch it on and [[film|Film]] gets a block **Color** at the bottom with the preset and the choice Grey / Color for the whole film. A film with a negative in color always shows that block. The box changes nothing about the conversion itself.
 """, },
 }
 

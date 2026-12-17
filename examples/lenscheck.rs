@@ -6,7 +6,7 @@ use std::time::Instant;
 fn main() {
     let path = std::path::PathBuf::from(std::env::args().nth(1).expect("give a negative"));
     let s = Settings::default();
-    let o = LensOptions { on: s.lens_on, lens: s.lens.clone(), ca: s.lens_ca };
+    let o = LensOptions { on: s.lens_on, lens: s.lens.clone(), ca: s.lens_ca, persp: None };
     let mut exact = load(&path).unwrap();
     let mut fast = load(&path).unwrap();
     let t = Instant::now();
@@ -18,7 +18,7 @@ fn main() {
     for (naam, on, ca) in [("alleen lensprofiel", true, false), ("alleen kleurfout", false, true)] {
         let mut sc = load(&path).unwrap();
         let t = Instant::now();
-        apply_with_grid(&mut sc, &LensOptions { on, lens: None, ca }, WARP_GRID);
+        apply_with_grid(&mut sc, &LensOptions { on, lens: None, ca, persp: None }, WARP_GRID);
         println!("{naam}: {:?}", t.elapsed());
     }
     let (mut max, mut sum, mut over) = (0f32, 0f64, 0usize);
