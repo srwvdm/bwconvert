@@ -14,10 +14,11 @@
 <h2>Digital photo</h2>
 <p>This block is only there in a folder that is set to <strong>Digital</strong> on <a href="film.html">Film</a>.</p>
 <ul>
-<li><strong>Development</strong> (−100 to +100): how hard the 'negative' of the photo is, to the right more contrast and to the left flatter. At 0 it is a little softer than a normal film, because a digital photo has more range than a negative. What the camera measured as middle grey comes out just under zone V, at every grade, and the shadows are already set a little deeper; all sliders work from there.</li>
+<li><strong>Development</strong> (−100 to +100): how hard the 'negative' of the photo is, to the right more contrast and to the left flatter. At 0 it is softer than a normal film, about N−1, because a digital photo has more range than a negative. What the camera measured as middle grey comes out in zone V. Every camera puts that middle grey somewhere else in its raw (more than a stop apart), so BWConvert keeps it per camera; a camera it does not know is taken as a Sony or Nikon. All sliders work from there.</li>
 <li><strong>Make the grey from</strong>: <em>As the eye sees it</em> (default), <em>As panchromatic film</em> (red, green and blue alike; also with a real yellow or orange filter on the lens), or <strong>only the red, green or blue pixels</strong> of the Bayer sensor. Those last three are for a real, strong filter on the lens: behind it nearly all the light lands on one kind of pixel. White balance and the filter sliders do nothing then.</li>
 <li><strong>White balance</strong>: as the camera was set, Daylight, Cloudy, Shade, Tungsten, Fluorescent, or by hand with temperature and tint. <strong>Measure on something grey in the photo</strong> and click on a pavement, concrete or a grey wall: the program works out temperature and tint. In black and white the white balance matters too: it changes how light every color becomes as grey.</li>
-<li><strong>Color filter</strong>: three sliders, <em>cyan / red</em>, <em>green / magenta</em> and <em>yellow / blue</em>, with buttons for yellow, orange, red, green and blue. What leans to the color of the filter gets lighter, the opposite darker: a red filter darkens a blue sky, a green filter lightens leaves. Grey stays grey, so the exposure does not wander.</li>
+<li><strong>Color filter</strong>: works on the color photo, before it becomes black and white, like a filter on the lens: it sets how much red, green and blue count in the grey. Its own color gets lighter, the opposite darker. <em>Yellow</em> makes a blue sky a little darker, <em>Orange</em> more, <em>Red</em> a lot, with white clouds; red also makes red berries light and their leaves dark. <em>Green</em> makes leaves lighter and red darker, <em>Blue</em> makes the sky light. Or pick your own on the <strong>color wheel</strong>: the direction is the color of the filter, and the further from the middle, the stronger. Double-click for no filter. Under the wheel are <strong>Hue</strong> (which color), <strong>Saturation</strong> (how strong the filter is) and <strong>Luminance</strong> (the chosen color itself lighter or darker). Grey stays grey, so the exposure does not wander.</li>
+<li><strong>Each color lighter or darker</strong>: eight sliders, from red to magenta, that make only that color lighter or darker: Blue to the left for a darker sky, Orange to the right for a lighter face. Easier: click <strong>Drag in the photo</strong>, hold the mouse button on the color you mean and drag up or down. The sliders move along.</li>
 </ul>
 <h2>Tone and light</h2>
 <ul>
@@ -29,11 +30,31 @@
 <li><strong>Brightness</strong> moves the middle tones along a curve that leaves black and white where they are. On Multigrade it runs from −100 to +100, on the other profiles from −50 to +50.</li>
 <li><strong>Contrast</strong> (−100 to +100) and <strong>Darks</strong>.</li>
 <li><strong>White clip</strong>: recover highlights (+) or clip more (−). <strong>Black clip</strong>: lift the darkest tones (+) or clip more (−).</li>
+<li><strong>Salgado</strong>: a button at the top. It makes the shadows and midtones as dark as in Sebastião Salgado's <em>Amazônia</em> and leaves the highlights: the lower part of the picture drops about a zone, everything from light grey up stays where it was. <strong>Strength of Salgado</strong> gives less of it. Click again to turn it off.</li>
 <li><strong>Black level for the printer</strong> (darkest value, 0 to 40 out of 255): the darkest part of the picture lies at this level instead of pure black, for a printer that prints the darkest tones as one black. Default 0.</li>
 <li><strong>More tone settings</strong>: Lights, Whites, Blacks, Lab Glow, Lab Fade, Soft Highs and Soft Lows.</li>
 </ul>
 <h2>Zones</h2>
 <p>Eleven long sliders, one per zone from 0 (black) to X (white), with V as middle grey. 1.0 is exactly one step of the zone bar under the picture, about a stop. A zone you move takes its neighbours along; <strong>Feather to the next zones (%)</strong> sets how softly (default 70). Move over a slider to see only that zone on the picture. <strong>Zones back to 0</strong> puts them back.</p>
+<h2>Zone chart</h2>
+<p>The zones are those of Ansel Adams, from 0 to X (Chris Johnson counts to IX in <em>The Practical Zone System</em>). The value is the middle of the zone in an 8-bit picture, from 0 (black) to 255 (white); next to it is from which value to which BWConvert counts something in that zone. Zone V is 18% grey, which is 118 in sRGB. From black to V there are five equal steps, and from V to white five more.</p>
+<table class="zonekaart">
+<thead><tr><th>Zone</th><th>Value</th><th>From to</th><th>What it should look like</th></tr></thead>
+<tbody>
+<tr><td class="vlak" style="background:rgb(0,0,0);color:#fff">0</td><td class="getal">0</td><td class="getal">0&ndash;11</td><td>Black, without any detail.</td></tr>
+<tr><td class="vlak" style="background:rgb(24,24,24);color:#fff">I</td><td class="getal">24</td><td class="getal">12&ndash;35</td><td>Nearly black, no texture yet: deep cracks.</td></tr>
+<tr><td class="vlak" style="background:rgb(47,47,47);color:#fff">II</td><td class="getal">47</td><td class="getal">36&ndash;58</td><td>Black with a first trace of texture: black cloth, black hair, deep shadow.</td></tr>
+<tr><td class="vlak" style="background:rgb(71,71,71);color:#fff">III</td><td class="getal">71</td><td class="getal">59&ndash;82</td><td>Dark grey with full detail, the important shadows: dark leaves, brown hair, blue jeans.</td></tr>
+<tr><td class="vlak" style="background:rgb(94,94,94);color:#fff">IV</td><td class="getal">94</td><td class="getal">83&ndash;105</td><td>Dark middle grey: dark skin, shadow in a landscape.</td></tr>
+<tr><td class="vlak" style="background:rgb(118,118,118);color:#fff">V</td><td class="getal">118</td><td class="getal">106&ndash;131</td><td><strong>Middle grey, the 18% grey card</strong>: stone, weathered wood, a deep blue sky.</td></tr>
+<tr><td class="vlak" style="background:rgb(145,145,145);color:#000">VI</td><td class="getal">145</td><td class="getal">132&ndash;158</td><td>Light middle grey: light skin in the light.</td></tr>
+<tr><td class="vlak" style="background:rgb(173,173,173);color:#000">VII</td><td class="getal">173</td><td class="getal">159&ndash;186</td><td>Light grey with full detail, the important highlights: concrete in the sun, light clothes.</td></tr>
+<tr><td class="vlak" style="background:rgb(200,200,200);color:#000">VIII</td><td class="getal">200</td><td class="getal">187&ndash;213</td><td>White with texture: snow, paper, a white wall.</td></tr>
+<tr><td class="vlak" style="background:rgb(228,228,228);color:#000">IX</td><td class="getal">228</td><td class="getal">214&ndash;241</td><td>White, with hardly any detail.</td></tr>
+<tr><td class="vlak" style="background:rgb(255,255,255);color:#000">X</td><td class="getal">255</td><td class="getal">242&ndash;255</td><td>Paper white, without detail: lamps, glints.</td></tr>
+</tbody>
+</table>
+<p>With <strong>Zones</strong> under the picture you see in which zone every part of your photo lies.</p>
 <h2>Haze, texture and clarity</h2>
 <p>The same operations as in LightCraft, on the finished picture: <strong>Haze</strong> removes haze (+) or adds it (−), <strong>Texture</strong> works on fine detail, <strong>Clarity</strong> on local contrast without a halo. <strong>Spare grain</strong> takes part of the effect away where the detail is as small as grain. At 0 the picture stays exactly as it was.</p>
 <h2>Detail: local contrast and sharpening</h2>

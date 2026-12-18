@@ -320,6 +320,37 @@ pub fn contrast_curve(extra: f32) -> Option<Vec<f32>> {
     }).collect())
 }
 
+/// Shadows and midtones as dark as in Sebastião Salgado's *Amazônia*, with the highlights where they were, as a curve over the
+/// display-encoded lightness (a lookup table, like [`zone_curve`]). `strength` is 0..100; None for 0. The points come from laying how the
+/// tones of photos from the book are spread next to those of digital photos converted here: the lights of the two are as light, the
+/// lower half of his lies about a zone deeper.
+pub fn salgado_curve(strength: f32) -> Option<Vec<f32>> {
+    if !strength.is_finite() || strength < 0.5 { return None; }
+    let k = strength.min(100.0) / 100.0;
+    // where a lightness (of 255) goes at full strength; from 205 up nothing changes
+    const TO: [(f32, f32); 10] = [(0.0, 0.0), (23.0, 15.0), (44.0, 29.0), (65.0, 42.0), (106.0, 82.0), (140.0, 119.0), (162.0, 148.0), (188.0, 186.0), (205.0, 205.0), (255.0, 255.0)];
+    // a monotone cubic through the points (Fritsch and Carlson): no corners, and no tone turns back
+    let n = TO.len();
+    let step: Vec<f32> = TO.windows(2).map(|p| (p[1].1 - p[0].1) / (p[1].0 - p[0].0)).collect();
+    let mut slope = vec![step[0]; n];
+    for i in 1..n - 1 {
+        let (before, after) = (TO[i].0 - TO[i - 1].0, TO[i + 1].0 - TO[i].0);
+        let (a, b) = (2.0 * after + before, after + 2.0 * before);
+        slope[i] = (a + b) / (a / step[i - 1] + b / step[i]);
+    }
+    (slope[n - 2], slope[n - 1]) = (1.0, 1.0);
+    const N: usize = 4096;
+    Some((0..N).map(|i| {
+        let v = i as f32 / (N - 1) as f32;
+        let x = v * 255.0;
+        let s = TO.windows(2).position(|p| x <= p[1].0).unwrap_or(n - 2);
+        let ((x0, y0), (x1, y1)) = (TO[s], TO[s + 1]);
+        let (h, t) = (x1 - x0, (x - x0) / (x1 - x0));
+        let y = (2.0 * t * t * t - 3.0 * t * t + 1.0) * y0 + (t * t * t - 2.0 * t * t + t) * h * slope[s] + (3.0 * t * t - 2.0 * t * t * t) * y1 + (t * t * t - t * t) * h * slope[s + 1];
+        v + k * (y / 255.0 - v)
+    }).collect())
+}
+
 /// Two lookup tables one after the other (`first`, then `then`) as one; either may be absent.
 pub fn compose_curves(first: Option<Vec<f32>>, then: Option<Vec<f32>>) -> Option<Vec<f32>> {
     match (first, then) {
@@ -346,6 +377,18 @@ pub fn gamma_curve(gamma: f32) -> Option<Vec<f32>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn salgado_darkens_shadows_and_midtones_and_leaves_the_highlights() {
+        assert!(salgado_curve(0.0).is_none());
+        let at = |lut: &[f32], v: f32| curve_at(lut, v / 255.0) * 255.0;
+        let full = salgado_curve(100.0).unwrap();
+        for (from, to) in [(44.0, 29.0), (65.0, 42.0), (106.0, 82.0), (188.0, 186.0)] { assert!((at(&full, from) - to).abs() < 0.5, "{from} becomes {}", at(&full, from)); }
+        for v in [0.0, 206.0, 230.0, 255.0] { assert!((at(&full, v) - v).abs() < 0.2, "{v} stays"); }
+        assert!(full.windows(2).all(|p| p[1] >= p[0]), "no tone turns back");
+        let half = salgado_curve(50.0).unwrap();
+        assert!((at(&half, 106.0) - 94.0).abs() < 0.6, "half the strength is halfway");
+    }
 
     #[test]
     fn middle_grey_is_zone_five_and_the_ends_are_zero_and_ten() {

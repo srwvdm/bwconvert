@@ -59,8 +59,13 @@ pub struct Region {
     /// The light is given to the negative before the tone curve (as under an enlarger) instead of to the finished picture: what
     /// a bright sky has left in its highlights comes back when it is burnt, instead of turning grey and flat.
     pub before_curve: bool,
-    /// Paper grade as contrast, -50..50: positive is a harder paper.
+    /// Contrast of the selection, -100..100: the tones spread (+) or squeeze (-) round the average tone of the selection. A plain
+    /// stretch of the finished picture, not a paper: for that see `grade`.
     pub contrast: f32,
+    /// The selection printed on another grade of the Multigrade paper (a value of [`crate::GRADES`]), as under the enlarger with
+    /// another filter: the same negative, the whole print model again, so the tones fall as they do on a softer or harder paper.
+    /// None: the grade of the picture. Only on the profile Multigrade with a grey result (there is no other paper).
+    pub grade: Option<f32>,
     /// Soft edge, 0..100.
     pub feather: f32,
     /// Smoothing of the outline, 0..100.
@@ -78,7 +83,7 @@ pub struct Region {
 
 impl Default for Region {
     fn default() -> Self {
-        Self { name: String::new(), on: true, strokes: Vec::new(), cuts: Vec::new(), log: Vec::new(), paint: Vec::new(), ev: 0.0, before_curve: false, contrast: 0.0, feather: 25.0, smooth: 25.0, gap: 15.0, invert: false, zones: [0.0; 11], zone_feather: 70.0 }
+        Self { name: String::new(), on: true, strokes: Vec::new(), cuts: Vec::new(), log: Vec::new(), paint: Vec::new(), ev: 0.0, before_curve: false, contrast: 0.0, grade: None, feather: 25.0, smooth: 25.0, gap: 15.0, invert: false, zones: [0.0; 11], zone_feather: 70.0 }
     }
 }
 

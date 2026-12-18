@@ -28,12 +28,13 @@
 <h2>What happens to the selection</h2>
 <ul>
 <li><strong>Lighter/darker in stops</strong>: a stop is a stop; the light is added in linear light.</li>
-<li><strong>Contrast (paper grade)</strong>: the contrast turns round the average tone of the selection.</li>
+<li><strong>Another paper grade for this selection (Multigrade)</strong>: this part of the print on a softer or a harder paper, as in the darkroom with another filter. Choose a grade from 00 (soft) to 5 (hard) with the large slider. The negative is put on the paper again for this part: the middle tone stays, the contrast gets softer or harder. If you change the grade of the whole picture later, the selection keeps its own grade. Works for black and white with the Multigrade tone profile.</li>
+<li><strong>Contrast (stretches the tones, no paper)</strong>: the contrast turns round the average tone of the selection; a plain stretch of the finished picture.</li>
 <li><strong>Light before the tone curve (keeps detail in highlights)</strong> (on by default for a sky selection): the light goes to the negative, as under an enlarger. A bright sky that exposure, brightness or contrast clipped still has clouds in the scan; with the light before the curve they come back.</li>
 <li><strong>Zones in this selection</strong>: the same eleven zone sliders as on <a href="light.html">Adjust</a>, but only inside the selection, with a feather of their own. That way, in a piece of sky you can lower the zones of the rest of the sky and leave the zones of the clouds at 0.</li>
 </ul>
 <h2>Kept and exported</h2>
-<p>The selections are kept per negative in <code>negconvert-instellingen.json</code>; nothing in the RAW file or the PSD is changed afterwards. Without selections the output is unchanged. In a layered PSD every selection gets a layer <strong>Burn &amp; Dodge: name (stops, contrast)</strong> with the selection as layer mask (<a href="export.html">Export</a>).</p>
+<p>The selections are kept per negative in <code>negconvert-instellingen.json</code>; nothing in the RAW file or the PSD is changed afterwards. Without selections the output is unchanged. In a layered PSD every selection gets a layer <strong>Burn &amp; Dodge: name (stops, grade, contrast)</strong> with the selection as layer mask (<a href="export.html">Export</a>).</p>
 <div class="pager"><a href="retouch.html">&larr; Retouch</a><a href="copy.html">Copy &rarr;</a></div>
 </main>
 <footer class="bot"><div class="in">BWConvert: this help belongs to the version of the program you opened it from.</div></footer>

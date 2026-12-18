@@ -119,7 +119,7 @@ fn open_help(english: bool, page: &str) -> Result<PathBuf, String> {
 }
 
 /// Work for the preview thread: the converted result, or the whole scan to draw the picture area on.
-struct PreviewJob { seq: u64, path: PathBuf, settings: Settings, view: View, suggest: Option<f32>, slim: bool, quiet: bool, pick: Option<(f32, f32, f32, f32)>, sky: bool, /** A place of a digital photo (scan pixels) to measure the white balance on. */ white: Option<(f32, f32)> }
+struct PreviewJob { seq: u64, path: PathBuf, settings: Settings, view: View, suggest: Option<f32>, slim: bool, quiet: bool, pick: Option<(f32, f32, f32, f32)>, sky: bool, /** A place of a digital photo (scan pixels) to measure the white balance on. */ white: Option<(f32, f32)>, /** A place of a digital photo (scan pixels) where a colour is picked up to drag. */ colour: Option<(f32, f32)> }
 
 /// What the window tells about a scan next to the picture: how well it was exposed, and what straightening the trapezium would do to its film frame.
 #[derive(Clone, Copy, Default)]
@@ -136,6 +136,8 @@ enum Out {
     Sky(Option<(Vec<Vec<[f32; 2]>>, Vec<Vec<[f32; 2]>>, f32)>),
     /// The film base measured at the place picked on the scan.
     Base([f32; 3]),
+    /// Which colours a photo has where it was picked up to drag.
+    Colour(Result<[f32; 8], String>),
     /// The white balance measured at the place picked on a digital photo (temperature and tint), or why it could not be.
     White(Result<(f32, f32), String>),
     Scan { w: usize, h: usize, step: usize, rgb: Vec<u8>, geom: Option<Crop>, scan: (usize, usize), frame: u64, /** Why no frame was found, when it was not. */ problem: Option<String> },
@@ -395,6 +397,9 @@ struct App {
     pick_base: bool,
     /// Digital: the next click on the picture measures the white balance there.
     pick_white: bool,
+    /// Dragging in the photo makes the colour under the mouse lighter or darker.
+    pick_colour: bool,
+    colour_drag: Option<ColourDrag>,
     /// The contact sheet: what it is to look like, how far it is while it is being made, and the last one that was made.
     sheet: negconvert::contactvel::SheetOptions,
     sheet_progress: Option<(usize, usize)>,
@@ -538,6 +543,9 @@ fn prefetch_thread(rx: Receiver<(PathBuf, Settings)>, p: Prefetch) {
 /// spots of `settings` on it: moving a spot or taking one away then costs a copy and the spots, not the whole repair again.
 struct Cached { path: PathBuf, settings: Settings, clean: negconvert::Cutout<'static>, cut: negconvert::Cutout<'static>, check: Checks, measured: Option<((Option<f32>, f32, f32, Option<[f32; 3]>, bool), Measured)> }
 
+/// A drag on a colour in the photo: the colour sliders as they were, which colours are under the mouse (once measured) and how far it went.
+struct ColourDrag { before: [f32; 8], colours: Option<[f32; 8]>, by: f32 }
+
 /// "Strip of two: right-hand negative" holds for the whole film: every negative of the folder gets it. Nothing else of their
 /// settings changes, so frames drawn by hand stay.
 fn set_right_for_film(settings: &mut std::collections::HashMap<PathBuf, Settings>, files: &[PathBuf], right: bool) {
@@ -545,7 +553,7 @@ fn set_right_for_film(settings: &mut std::collections::HashMap<PathBuf, Settings
 }
 
 /// Two settings give the same clean cut-out when nothing that shapes the picture area or the automatic repairs differs.
-fn same_clean(a: &Settings, b: &Settings) -> bool { a.digital == b.digital && (!a.digital || (a.develop, a.wb_mode, a.wb_kelvin, a.wb_tint, a.grey_from, a.filter) == (b.develop, b.wb_mode, b.wb_kelvin, b.wb_tint, b.grey_from, b.filter)) && a.mono == b.mono && (!a.mono || a.film_base == b.film_base) && a.right == b.right && a.crop == b.crop && a.dust == b.dust && a.hair == b.hair && a.edge == b.edge && a.format_ratio == b.format_ratio }
+fn same_clean(a: &Settings, b: &Settings) -> bool { a.digital == b.digital && (!a.digital || (a.develop, a.wb_mode, a.wb_kelvin, a.wb_tint, a.grey_from, a.filter_hue, a.filter_strength, a.filter_light, a.mix) == (b.develop, b.wb_mode, b.wb_kelvin, b.wb_tint, b.grey_from, b.filter_hue, b.filter_strength, b.filter_light, b.mix)) && a.mono == b.mono && (!a.mono || a.film_base == b.film_base) && a.right == b.right && a.crop == b.crop && a.dust == b.dust && a.hair == b.hair && a.edge == b.edge && a.format_ratio == b.format_ratio }
 
 /// A quick first picture of a scan just read: the scan made several times smaller, cut out and converted with the
 /// settings (without the lens correction, the repairs and the burn & dodge), shown at once. Its geometry is given in scan
@@ -604,6 +612,7 @@ fn work(job: &PreviewJob, scan: &mut Option<(PathBuf, LensKey, negconvert::Scan)
         return negconvert::sample_film_base_area(sc, xa, ya, xb, yb).map(Out::Base).ok_or_else(|| tr!("daar is geen scan (kies binnen het beeld)", "there is no scan there (pick inside the picture)").to_string());
     }
     if let Some((x, y)) = job.white { return Ok(Out::White(negconvert::digitaal::measure_white(sc, x, y))); }
+    if let Some((x, y)) = job.colour { return Ok(Out::Colour(negconvert::digitaal::colours_at(sc, s, x, y))); }
     if job.sky {
         // the sky is looked for on a cut-out of its own (as it lies in the scan), and handed back in scan pixels
         let cut = cutout(sc, s)?;
@@ -709,7 +718,7 @@ impl App {
         let mut app = Self {
             folder: None, zone_mode: match std::env::var("NEGCONVERT_SHOT_ZONES").as_deref() { Ok("kleur") => ZoneMode::Color, Ok("grijs") => ZoneMode::Gray, Ok("raster") => ZoneMode::Grid, _ => ZoneMode::Off }, zone_field: None, zone_id: 0, zone_tex: None, zone_hover: None, zone_focus: None, injected: Default::default(), canvas_geo: None, rc_targets: Vec::new(), rc_phase: 0, rc_idx: 0, rc_at: None, rc_pan: None, log_spots: None, clip_hi: std::env::var("NEGCONVERT_SHOT_CLIP").is_ok(), clip_lo: std::env::var("NEGCONVERT_SHOT_CLIP").is_ok(), clip_field: None, conv_clip_field: None, clip_conv: std::env::var("NEGCONVERT_SHOT_CLIP").as_deref() != Ok("beeld"), clip_tex: None, clip_black: std::env::var("NEGCONVERT_CLIP_BLACK").ok().and_then(|v| v.parse().ok()).unwrap_or(negconvert::zone0_max()), clip_white: 254, hist: None, zone_under: None, dodge_sel: 0, dodge_paint: false, dodge_radius: 150.0, dodge_opacity: 100.0, dodge_hardness: 50.0, live: None, shown_seq: 0, warn_since: None, drawing: Vec::new(), dodge_cut: false, drawing_cut: false, dodge_tex: HashMap::new(), show_selection: std::env::var("NEGCONVERT_HIDESEL").is_err(), tab: match std::env::var("NEGCONVERT_SHOT_TAB").as_deref() { Ok("film") => Tab::Film, Ok("kader") => Tab::Frame, Ok("conversie") => Tab::Conversion, Ok("export") => Tab::Export, Ok("instellingen") => Tab::Settings, Ok("burn") => Tab::BurnDodge, Ok("retouch") => Tab::Retouch, Ok("kopieer") => Tab::Copy, Ok("licht") => Tab::Light, _ => Tab::Film }, film: FilmInfo::default(), history: load_history(), files: vec![], selected: 0, settings: HashMap::new(), thumbs: HashMap::new(), thumb_edited: HashSet::new(), finished_psd: HashSet::new(),
             view: View::Result, preview: None, preview_note: String::new(), preview_error: None, result_info: None, dust_mode: false, dust_radius: 40.0, suggest_sens: 70.0, slim_suggest: std::env::var("NEGCONVERT_SLIM").is_ok(), quiet_suggest: std::env::var("NEGCONVERT_QUIET").is_ok(), show_measure: false, lens_list: None, lens_filter: String::new(), flat_names: negconvert::flatfield::names(), flat_shown: None, flat_new_name: String::new(), flat_busy: false, flat_status: String::new(), flat_delete_ask: false,
-            suggestions: Vec::new(), spots_undo: None, spot_stroke: None, stroke_n: 0, last_added: 0, play_idx: 0, play_at: None, film_measure: None, follow: None, follow_run: 0, follow_stop: Arc::new(AtomicBool::new(false)), follow_source: Vec::new(), follow_rows: Vec::new(), follow_added: Vec::new(), follow_failed: 0, grade_progress: None, grade_run: 0, grade_stop: Arc::new(AtomicBool::new(false)), grade_rows: Vec::new(), grade_proposed: None, grade_undo: Vec::new(), wipe_ask: None, wipe_undo: None, film_run: 0, film_frames: Vec::new(), film_levels: None, pick_base: false, pick_white: false, sheet: Default::default(), sheet_progress: None, sheet_done: None, sheet_stop: Arc::new(AtomicBool::new(false)), shots: HashMap::new(), shots_run: Default::default(), crop_undo: None, pick_from: None, pending_base: None, export_psd: false, export_tiff: false, export_dng: false, export_tiff_gray: false, export_packing: negconvert::TiffPacking::Zip, export_jpg: false, export_jpg_quality: negconvert::DEFAULT_JPG_QUALITY, export_dialog: None, export_skip: HashSet::new(), sections: { let mut s = load_sections(); s.entry("export_kies".to_string()).or_insert(false); s }, copy_on: standard_copy_groups(), copy_to: None, preview_of: None, placeholder: None, brush: negconvert::Mode::Remove, brush_feather: 50.0, brush_opacity: 100.0, show_spots: true, sel_spot: None, src_drag: false, handle_at: None, preview_luma: None, zoom: 1.0, pan: egui::vec2(0.5, 0.5), scan_view: None, grip: None,
+            pick_colour: false, colour_drag: None, suggestions: Vec::new(), spots_undo: None, spot_stroke: None, stroke_n: 0, last_added: 0, play_idx: 0, play_at: None, film_measure: None, follow: None, follow_run: 0, follow_stop: Arc::new(AtomicBool::new(false)), follow_source: Vec::new(), follow_rows: Vec::new(), follow_added: Vec::new(), follow_failed: 0, grade_progress: None, grade_run: 0, grade_stop: Arc::new(AtomicBool::new(false)), grade_rows: Vec::new(), grade_proposed: None, grade_undo: Vec::new(), wipe_ask: None, wipe_undo: None, film_run: 0, film_frames: Vec::new(), film_levels: None, pick_base: false, pick_white: false, sheet: Default::default(), sheet_progress: None, sheet_done: None, sheet_stop: Arc::new(AtomicBool::new(false)), shots: HashMap::new(), shots_run: Default::default(), crop_undo: None, pick_from: None, pending_base: None, export_psd: false, export_tiff: false, export_dng: false, export_tiff_gray: false, export_packing: negconvert::TiffPacking::Zip, export_jpg: false, export_jpg_quality: negconvert::DEFAULT_JPG_QUALITY, export_dialog: None, export_skip: HashSet::new(), sections: { let mut s = load_sections(); s.entry("export_kies".to_string()).or_insert(false); s }, copy_on: standard_copy_groups(), copy_to: None, preview_of: None, placeholder: None, brush: negconvert::Mode::Remove, brush_feather: 50.0, brush_opacity: 100.0, show_spots: true, sel_spot: None, src_drag: false, handle_at: None, preview_luma: None, zoom: 1.0, pan: egui::vec2(0.5, 0.5), scan_view: None, grip: None,
             busy: false, seq: 0, overwrite: false, status: tr!("Kies een map met gescande negatieven of digitale foto's (camera-raw).", "Choose a folder with scanned negatives or digital photos (camera raws).").into(),
             batch: None, frames: 0, shot_asked: false, dirty: false, last_change: std::time::Instant::now(), asked_at: std::time::Instant::now(), bench_n: 0, sim_n: 0, sim_at: None, bench_next_at: None, preview_tx, prefetch_tx, last_prefetch: None, tx, rx,
         };
@@ -1033,6 +1042,8 @@ impl App {
                 ui.label(name);
                 ui.add_space(4.0);
                 let mut regions = self.settings_of().map(|s| s.dodge.clone()).unwrap_or_default();
+                // the grade of the picture, when it is printed on Multigrade paper (a selection can be printed on another grade then)
+                let paper = self.settings_of().and_then(|s| negconvert::paper_grade_of(s));
                 let mut sel = self.dodge_sel.min(regions.len().saturating_sub(1));
                 let (mut dirty, mut remove, mut want_sky) = (false, false, false);
                 ui.separator();
@@ -1086,7 +1097,19 @@ impl App {
                     ui.strong(tr!("Wat er met de selectie gebeurt", "What happens to the selection"));
                     dirty |= slider(ui, tr!("Lichter (+) of donkerder (−), in stops", "Lighter (+) or darker (−), in stops"), &mut r.ev, -3.0..=3.0);
                     dirty |= ui.checkbox(&mut r.before_curve, tr!("Licht v\u{f3}\u{f3}r de toonkromme (houdt tekening in lichten)", "Light before the tone curve (keeps detail in highlights)")).on_hover_text(tr!("Het licht gaat naar het negatief, v\u{f3}\u{f3}r de toonkromme, zoals onder een vergroter. Wat in de lichten (een heldere lucht) is afgeknepen, komt zo terug. Uit: het licht gaat naar het klare beeld, en wat wit is geworden wordt alleen grijs.", "The light goes to the negative, before the tone curve, as under an enlarger. What was squeezed in the highlights (a bright sky) comes back this way. Off: the light goes to the finished picture, and what has become white only turns grey.")).changed();
-                    dirty |= slider(ui, tr!("Contrast (papiergraad)", "Contrast (paper grade)"), &mut r.contrast, -100.0..=100.0);
+                    // Multigrade as under the enlarger: this part of the print on a softer or a harder paper
+                    ui.add_space(4.0);
+                    ui.add_enabled_ui(paper.is_some(), |ui| {
+                        let mut own = r.grade.is_some();
+                        if ui.checkbox(&mut own, tr!("Andere papiergraad voor deze selectie (Multigrade)", "Another paper grade for this selection (Multigrade)")).on_hover_text(tr!("Dit deel van de afdruk op zachter of harder papier, zoals in de doka met een ander filter. Het negatief wordt voor dit deel opnieuw op het papier gezet: de middentoon blijft staan, het contrast wordt zachter (00) of harder (5). Gaat voor de hele foto de gradatie omhoog of omlaag, dan blijft dit deel op zijn eigen gradatie.", "This part of the print on a softer or a harder paper, as in the darkroom with another filter. The negative is put on the paper again for this part: the middle tone stays, the contrast gets softer (00) or harder (5). When the grade of the whole picture goes up or down, this part keeps its own grade.")).changed() {
+                            r.grade = if own { paper.or(Some(DEFAULT_GRADE)) } else { None };
+                            dirty = true;
+                        }
+                        if let Some(g) = r.grade.as_mut() { dirty |= grade_slider(ui, tr!("Gradatie van deze selectie (00 = zacht, 5 = hard)", "Grade of this selection (00 = soft, 5 = hard)"), g); }
+                    });
+                    if paper.is_none() { ui.label(egui::RichText::new(tr!("Multigrade werkt bij zwart-wit met het tooncurveprofiel Multigrade.", "Multigrade works for black and white with the Multigrade tone profile.")).small().weak()); }
+                    ui.add_space(4.0);
+                    dirty |= slider(ui, tr!("Contrast (rekt de tonen, geen papier)", "Contrast (stretches the tones, no paper)"), &mut r.contrast, -100.0..=100.0);
                     dirty |= ui.checkbox(&mut r.invert, tr!("Omkeren: alles behalve de selectie", "Invert: everything but the selection")).changed();
                     ui.separator();
                     ui.strong(tr!("Zones in deze selectie", "Zones in this selection"));
@@ -1252,6 +1275,7 @@ impl App {
         self.scan_view = None;
         self.grip = None;
         self.pick_from = None;
+        (self.pick_colour, self.colour_drag) = (false, None);
         self.pick_white = false;
         self.hist = None;
         self.clip_field = None;
@@ -1423,7 +1447,7 @@ impl App {
         self.preview_error = None;
         self.asked_at = std::time::Instant::now();
         dlog(&format!("voorbeeld gevraagd #{} {} plekjes {} stof {:?} haren {:?}", self.seq, path.file_name().and_then(|n| n.to_str()).unwrap_or("?"), settings.spots.len(), settings.dust, settings.hair));
-        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: self.view, suggest: None, slim: false, quiet: false, pick: None, sky: false, white: None });
+        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: self.view, suggest: None, slim: false, quiet: false, pick: None, sky: false, white: None, colour: None });
     }
 
     /// Asks for dust spots to propose (found on the cut-out, in scan pixels).
@@ -1435,7 +1459,7 @@ impl App {
         self.seq += 1;
         self.busy = true;
         dlog(&format!("voorstellen gevraagd #{} plekjes {}", self.seq, settings.spots.len()));
-        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Result, suggest: Some(sensitivity), slim: self.slim_suggest, quiet: self.quiet_suggest, pick: None, sky: false, white: None });
+        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Result, suggest: Some(sensitivity), slim: self.slim_suggest, quiet: self.quiet_suggest, pick: None, sky: false, white: None, colour: None });
     }
 
     /// Asks for the sky of the current negative (found on the cut-out) to become a burn and dodge selection.
@@ -1449,7 +1473,7 @@ impl App {
         self.busy = true;
         self.status = tr!("De lucht wordt gezocht...", "Looking for the sky...").into();
         dlog(&format!("lucht gevraagd #{}", self.seq));
-        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Result, suggest: None, slim: false, quiet: false, pick: None, sky: true, white: None });
+        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Result, suggest: None, slim: false, quiet: false, pick: None, sky: true, white: None, colour: None });
     }
 
     fn set_view(&mut self, v: View) {
@@ -1688,7 +1712,7 @@ impl App {
         self.seq += 1;
         self.busy = true;
         dlog(&format!("filmbasis gekozen op ({xa:.0},{ya:.0})-({xb:.0},{yb:.0}) van {}", path.file_name().and_then(|n| n.to_str()).unwrap_or("?")));
-        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Scan, suggest: None, slim: false, quiet: false, pick: Some((xa, ya, xb, yb)), sky: false, white: None });
+        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Scan, suggest: None, slim: false, quiet: false, pick: Some((xa, ya, xb, yb)), sky: false, white: None, colour: None });
     }
 
     /// The settings of a negative with what holds for the film put in: its film base (the one picked for this negative alone, else the film's).
@@ -1706,12 +1730,17 @@ impl App {
         s
     }
 
+    fn request_colour(&mut self, x: f32, y: f32) {
+        let (Some(path), Some(settings)) = (self.current().cloned(), self.settings_of().map(|s| s.clone())) else { return };
+        self.seq += 1;
+        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Result, suggest: None, slim: false, quiet: false, pick: None, sky: false, white: None, colour: Some((x, y)) });
+    }
     fn request_white(&mut self, x: f32, y: f32) {
         let Some(path) = self.current().cloned() else { return };
         let settings = self.job_settings(self.settings.get(&path).cloned().unwrap_or_default());
         self.seq += 1;
         self.busy = true;
-        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Result, suggest: None, slim: false, quiet: false, pick: None, sky: false, white: Some((x, y)) });
+        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Result, suggest: None, slim: false, quiet: false, pick: None, sky: false, white: Some((x, y)), colour: None });
     }
 
     fn start_batch(&mut self, ctx: &egui::Context, only_current: bool) {
@@ -1820,6 +1849,14 @@ impl App {
                                 }
                                 Err(e) => self.status = e,
                             }
+                            self.request_preview();
+                        }
+                        Ok(Out::Colour(found)) => {
+                            match found {
+                                Ok(colours) => { if let Some(drag) = self.colour_drag.as_mut() { drag.colours = Some(colours); } }
+                                Err(e) => { self.colour_drag = None; self.status = e; }
+                            }
+                            // a preview that was on its way when the colour was asked for has been overtaken
                             self.request_preview();
                         }
                         Ok(Out::Sky(found)) => {
@@ -1972,7 +2009,7 @@ impl App {
             }
         }
         // drag: pan (in burn & dodge and in retouch the primary button draws; the right button, middle button or Ctrl pans)
-        if resp.dragged() && !self.src_drag && (!(self.tab == Tab::BurnDodge || retouch) || resp.dragged_by(egui::PointerButton::Secondary) || resp.dragged_by(egui::PointerButton::Middle) || ctrl) {
+        if resp.dragged() && !self.src_drag && (!(self.tab == Tab::BurnDodge || retouch || (self.pick_colour && self.tab == Tab::Light)) || resp.dragged_by(egui::PointerButton::Secondary) || resp.dragged_by(egui::PointerButton::Middle) || ctrl) {
             let h = 0.5 / self.zoom;
             let d = resp.drag_delta();
             self.pan -= egui::vec2(d.x / rect.width(), d.y / rect.height()) * (2.0 * h);
@@ -1990,6 +2027,33 @@ impl App {
                     let (px, py) = ((uv.min.x + (pos.x - rect.min.x) / rect.width() * uv.width()) * ts.x, (uv.min.y + (pos.y - rect.min.y) / rect.height() * uv.height()) * ts.y);
                     if let Some((x, y)) = self.scan_of_preview(px, py) { self.request_white(x, y); }
                 }
+            }
+        }
+        if self.pick_colour && self.tab == Tab::Light {
+            if resp.hovered() { ctx.set_cursor_icon(egui::CursorIcon::ResizeVertical); }
+            if resp.drag_started_by(egui::PointerButton::Primary) && !ctrl {
+                if let Some(pos) = ctx.input(|i| i.pointer.press_origin()) {
+                    let (px, py) = ((uv.min.x + (pos.x - rect.min.x) / rect.width() * uv.width()) * ts.x, (uv.min.y + (pos.y - rect.min.y) / rect.height() * uv.height()) * ts.y);
+                    if let (Some((x, y)), Some(before)) = (self.scan_of_preview(px, py), self.settings_of().map(|s| s.mix)) {
+                        self.colour_drag = Some(ColourDrag { before, colours: None, by: 0.0 });
+                        self.request_colour(x, y);
+                    }
+                }
+            }
+            if let Some(drag) = self.colour_drag.as_mut() {
+                let held = ctx.input(|i| i.pointer.primary_down());
+                if held { drag.by -= ctx.input(|i| i.pointer.delta().y) * 0.4; }
+                let measured = drag.colours.is_some();
+                if let Some(mix) = drag.colours.map(|c| negconvert::digitaal::dragged_mix(drag.before, c, drag.by)) {
+                    if self.settings_of().is_some_and(|s| s.mix != mix) {
+                        if let Some(s) = self.settings_of() { s.mix = mix; }
+                        let names = negconvert::digitaal::colour_names();
+                        if let Some(i) = (0..8).max_by(|a, b| { let c = self.colour_drag.as_ref().and_then(|d| d.colours).unwrap_or_default(); c[*a].total_cmp(&c[*b]) }) { self.status = format!("{} {:+.0}", names[i], mix[i]); }
+                        self.touched();
+                        self.request_preview();
+                    }
+                }
+                if !held && measured { self.colour_drag = None; }
             }
         }
         let to_screen = |px: f32, py: f32| egui::pos2(rect.min.x + (px / ts.x - uv.min.x) / uv.width() * rect.width(), rect.min.y + (py / ts.y - uv.min.y) / uv.height() * rect.height());
@@ -2873,8 +2937,102 @@ fn grade_slider(ui: &mut egui::Ui, label: &str, grade: &mut f32) -> bool {
 /// come, and a drag then stops, or moves on to another slider, when a line appears above it while the pointer is down.
 fn own_id(ui: &egui::Ui, label: &str) -> egui::UiBuilder { egui::UiBuilder::new().scope_id(ui.scope_id().with(("schuif", label))) }
 
+/// The colour of a hue (degrees) at full saturation, as the wheel and the tracks of its sliders show it.
+fn hue_colour(deg: f32) -> egui::Color32 {
+    let part = |n: f32| { let k = (n + deg / 60.0) % 6.0; (255.0 * (1.0 - k.min(4.0 - k).clamp(0.0, 1.0))).round() as u8 };
+    egui::Color32::from_rgb(part(5.0), part(3.0), part(1.0))
+}
+
+/// A slider on a track that shows what it does, running through `track` from one end to the other. A double or a right click sets it
+/// back to 0; the mouse wheel changes it, Shift for finer steps.
+fn colour_slider(ui: &mut egui::Ui, label: &str, v: &mut f32, range: std::ops::RangeInclusive<f32>, track: &[egui::Color32]) -> bool {
+    let own = own_id(ui, label);
+    ui.scope_builder(own, |ui| {
+        let (low, high) = (*range.start(), *range.end());
+        let before = *v;
+        let width = (ui.available_width() - 14.0).max(160.0);
+        ui.allocate_ui_with_layout(egui::vec2(width, 22.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.add(egui::DragValue::new(v).range(low..=high).fixed_decimals(0));
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| ui.label(label));
+        });
+        let (area, r) = ui.allocate_exact_size(egui::vec2(width, 26.0), egui::Sense::click_and_drag());
+        let rail = egui::Rect::from_center_size(area.center(), egui::vec2(width - 22.0, 8.0));
+        if r.double_clicked() || r.secondary_clicked() {
+            *v = 0.0;
+        } else if r.is_pointer_button_down_on() && ui.input(|i| i.pointer.primary_down()) {
+            if let Some(at) = r.interact_pointer_pos() { *v = (low + ((at.x - rail.min.x) / rail.width()).clamp(0.0, 1.0) * (high - low)).round(); }
+        }
+        if r.hovered() {
+            let notches = ui.input(|i| i.smooth_scroll_delta.y) / 40.0;
+            if notches != 0.0 {
+                let step = (high - low) * if ui.input(|i| i.modifiers.shift) { 0.002 } else { 0.01 };
+                *v = (((*v + notches * step) * 1000.0).round() / 1000.0).clamp(low, high);
+                ui.input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
+            }
+        }
+        let painter = ui.painter();
+        let mut mesh = egui::Mesh::default();
+        let last = track.len() - 1;
+        for (i, colour) in track.iter().enumerate() {
+            let x = rail.min.x + rail.width() * i as f32 / last as f32;
+            mesh.colored_vertex(egui::pos2(x, rail.min.y), *colour);
+            mesh.colored_vertex(egui::pos2(x, rail.max.y), *colour);
+            if i > 0 { let k = 2 * i as u32; mesh.add_triangle(k - 2, k - 1, k); mesh.add_triangle(k - 1, k, k + 1); }
+        }
+        painter.circle_filled(rail.left_center(), 4.0, track[0]);
+        painter.circle_filled(rail.right_center(), 4.0, track[last]);
+        painter.add(egui::Shape::mesh(mesh));
+        let knob = egui::pos2(rail.min.x + rail.width() * ((*v - low) / (high - low)).clamp(0.0, 1.0), rail.center().y);
+        painter.circle(knob, 10.0, egui::Color32::WHITE, egui::Stroke::new(1.0, egui::Color32::from_black_alpha(150)));
+        ui.add_space(4.0);
+        *v != before
+    }).inner
+}
+
+/// The colour filter on a colour wheel: the direction is the colour of the filter (red to the right, green at the top, blue below), the
+/// distance from the middle how strong it is. A double click or a right click takes the filter off.
+fn filter_wheel(ui: &mut egui::Ui, hue: &mut f32, strength: &mut f32, light: &mut f32) -> bool {
+    let size = (ui.available_width() - 40.0).clamp(140.0, 230.0);
+    let (area, resp) = ui.vertical_centered(|ui| ui.allocate_exact_size(egui::Vec2::splat(size + 24.0), egui::Sense::click_and_drag())).inner;
+    let (middle, radius) = (area.center(), size / 2.0);
+    let before = (*hue, *strength, *light);
+    let (at, from, held) = ui.input(|i| (i.pointer.interact_pos(), i.pointer.press_origin(), i.pointer.primary_down()));
+    if resp.double_clicked() || resp.secondary_clicked() {
+        (*strength, *light) = (0.0, 0.0);
+    } else if resp.is_pointer_button_down_on() && held {
+        if let (Some(at), Some(_)) = (at, from.filter(|p| p.distance(middle) <= radius + 12.0)) {
+            (*hue, *strength) = wheel_at(at - middle, radius, *hue);
+        }
+    }
+    let painter = ui.painter();
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(middle, egui::Color32::from_gray(225));
+    const STEPS: u32 = 120;
+    for i in 0..=STEPS {
+        let deg = i as f32 * 360.0 / STEPS as f32;
+        let (sin, cos) = deg.to_radians().sin_cos();
+        mesh.colored_vertex(middle + radius * egui::vec2(cos, -sin), hue_colour(deg));
+        if i > 0 { mesh.add_triangle(0, i, i + 1); }
+    }
+    painter.add(egui::Shape::mesh(mesh));
+    painter.circle_stroke(middle, radius, egui::Stroke::new(1.0, egui::Color32::from_gray(60)));
+    let (sin, cos) = hue.to_radians().sin_cos();
+    let knob = middle + radius * (strength.clamp(0.0, 100.0) / 100.0) * egui::vec2(cos, -sin);
+    painter.circle_stroke(knob, 10.0, egui::Stroke::new(1.0, egui::Color32::from_black_alpha(150)));
+    painter.circle_stroke(knob, 8.5, egui::Stroke::new(2.0, egui::Color32::WHITE));
+    if resp.hovered() { ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair); }
+    (*hue, *strength, *light) != before
+}
+
 /// A slider with a label that sets back to 0 (or the nearest end of its range) on a right click.
 fn slider(ui: &mut egui::Ui, label: &str, v: &mut f32, range: std::ops::RangeInclusive<f32>) -> bool { slider_d(ui, label, v, range, 0.0) }
+
+/// The hue and strength of the place `d` on the wheel (from its middle, y downwards). In the middle there is no filter and the hue stays.
+fn wheel_at(d: egui::Vec2, radius: f32, hue: f32) -> (f32, f32) {
+    let r = d.length();
+    if r < 6.0 { return (hue, 0.0); }
+    ((-d.y).atan2(d.x).to_degrees().round().rem_euclid(360.0), ((r / radius).min(1.0) * 100.0).round())
+}
 
 /// [`slider`] that a right click sets back to `default`; the mouse wheel changes it, Shift for finer steps.
 fn slider_d(ui: &mut egui::Ui, label: &str, v: &mut f32, range: std::ops::RangeInclusive<f32>, default: f32) -> bool {
@@ -2964,6 +3122,8 @@ impl eframe::App for App {
                     let mut reg = Region { ev: -1.0, contrast: 20.0, ..Region::default() };
                     // NEGCONVERT_DRAW=zones: no light or contrast, but zones III..VI one zone darker inside the loop
                     if std::env::var("NEGCONVERT_DRAW").is_ok_and(|v| v == "zones") { reg.ev = 0.0; reg.contrast = 0.0; for z in 3..=6 { reg.zones[z] = -1.0; } }
+                    // NEGCONVERT_DRAW=grade: no light or contrast, but the loop printed on grade 5
+                    if std::env::var("NEGCONVERT_DRAW").is_ok_and(|v| v == "grade") { reg.ev = 0.0; reg.contrast = 0.0; reg.grade = Some(5.0); }
                     reg.add_stroke(stroke, false);
                     reg.add_stroke(hole, true);
                     st.dodge = vec![reg];
@@ -3368,6 +3528,7 @@ impl eframe::App for App {
                 let tones = tone_names();
                 let digital = self.film.digitaal;
                 let (picking_white, mut want_white) = (self.pick_white, None::<bool>);
+                let (picking_colour, mut want_colour) = (self.pick_colour, None::<bool>);
                 let n_files = self.files.len();
                 let mut show_measure = self.show_measure;
                 // only from a preview of this negative: not from the one before while the new one is on its way
@@ -3613,7 +3774,7 @@ impl eframe::App for App {
                     ui.checkbox(&mut show_measure, tr!("Toon het meetgebied in het voorbeeld", "Show the measured area in the preview"));
                     if digital {
                         ui.add_space(4.0);
-                        ui.label(tr!("Een digitale foto heeft geen filmbasis en hoeft niet per film gemeten te worden: de belichting komt uit de camera. Wat de camera als middengrijs mat, komt net onder zone V. Lichter of donkerder zet je met Belichting op het tabblad Adjust.", "A digital photo has no film base and need not be measured per film: the exposure comes from the camera. What the camera measured as middle grey comes out just under zone V. Lighter or darker is set with Exposure on the Adjust tab."));
+                        ui.label(tr!("Een digitale foto heeft geen filmbasis en hoeft niet per film gemeten te worden: de belichting komt uit de camera. Wat de camera als middengrijs mat, komt in zone V. Lichter of donkerder zet je met Belichting op het tabblad Adjust.", "A digital photo has no film base and need not be measured per film: the exposure comes from the camera. What the camera measured as middle grey comes out in zone V. Lighter or darker is set with Exposure on the Adjust tab."));
                     } else {
                     changed |= ui.checkbox(&mut s.mono, tr!("Zwart-wit film: kanalen gelijktrekken op de filmbasis", "Black-and-white film: make the channels agree on the film base"))
                         .on_hover_text(tr!("Zilver is grijs: na aftrek van de filmbasis laten rood, groen en blauw hetzelfde beeld zien. Gelijktrekken maakt het beeld ook in kleur zuiver neutraal (er hoeft geen kleurtemperatuur gekozen te worden) en rustiger (minder ruis van de sensor). Zet het uit voor kleurenfilm.", "Silver is grey: once the film base is taken away, red, green and blue show the same picture. Making them agree makes the picture exactly neutral in colour too (no colour temperature to choose) and quieter (less sensor noise). Turn it off for colour film."))
@@ -3737,18 +3898,41 @@ impl eframe::App for App {
                         ui.add_enabled_ui(mixed, |ui| {
                             ui.add_space(8.0);
                             ui.strong(tr!("Kleurfilter", "Color filter"));
-                            ui.label(egui::RichText::new(tr!("Wat naar de kleur van het filter neigt wordt lichter, het tegenovergestelde donkerder. Grijs blijft grijs.", "What leans to the colour of the filter gets lighter, the opposite darker. Grey stays grey.")).small().weak());
+                            ui.label(egui::RichText::new(tr!("Als een filter voor de lens: de eigen kleur wordt lichter, de tegenovergestelde donkerder. Rood geeft een donkere lucht. Grijs blijft grijs.", "Like a filter on the lens: its own colour gets lighter, the opposite darker. Red gives a dark sky. Grey stays grey.")).small().weak());
                             ui.horizontal_wrapped(|ui| {
-                                for (name, f) in [(tr!("Geen", "None"), [0.0, 0.0, 0.0]), (tr!("Geel", "Yellow"), [0.0, 0.0, -60.0]), (tr!("Oranje", "Orange"), [55.0, 0.0, -75.0]), (tr!("Rood", "Red"), [100.0, 0.0, -60.0]), (tr!("Groen", "Green"), [0.0, -70.0, 0.0]), (tr!("Blauw", "Blue"), [0.0, 0.0, 80.0])] {
-                                    if ui.selectable_label(s.filter == f, name).clicked() && s.filter != f { s.filter = f; changed = true; }
+                                let off = s.filter_strength <= 0.0;
+                                if ui.selectable_label(off, tr!("Geen", "None")).clicked() && (!off || s.filter_light != 0.0) { (s.filter_strength, s.filter_light) = (0.0, 0.0); changed = true; }
+                                for (name, hue) in negconvert::digitaal::filters() {
+                                    let on = !off && s.filter_hue == hue;
+                                    if ui.selectable_label(on, name).clicked() && !on { (s.filter_hue, s.filter_strength, s.filter_light) = (hue, 100.0, 0.0); changed = true; }
                                 }
                             });
-                            changed |= slider(ui, tr!("Cyaan (−) / rood (+)", "Cyan (−) / red (+)"), &mut s.filter[0], -100.0..=100.0);
-                            changed |= slider(ui, tr!("Groen (−) / magenta (+)", "Green (−) / magenta (+)"), &mut s.filter[1], -100.0..=100.0);
-                            changed |= slider(ui, tr!("Geel (−) / blauw (+)", "Yellow (−) / blue (+)"), &mut s.filter[2], -100.0..=100.0);
+                            changed |= filter_wheel(ui, &mut s.filter_hue, &mut s.filter_strength, &mut s.filter_light);
+                            ui.label(egui::RichText::new(tr!("Kies een kleur op het wiel. Verder van het midden is een sterker filter, dubbelklik is geen filter.", "Pick a colour on the wheel. Further from the middle is a stronger filter, a double click is no filter.")).small().weak());
+                            let round: Vec<egui::Color32> = (0..=6).map(|i| hue_colour(i as f32 * 60.0)).collect();
+                            changed |= colour_slider(ui, tr!("Kleurtoon", "Hue"), &mut s.filter_hue, 0.0..=360.0, &round);
+                            let own = hue_colour(s.filter_hue);
+                            changed |= colour_slider(ui, tr!("Verzadiging", "Saturation"), &mut s.filter_strength, 0.0..=100.0, &[egui::Color32::from_gray(160), own]);
+                            changed |= colour_slider(ui, tr!("Luminantie", "Luminance"), &mut s.filter_light, -100.0..=100.0, &[egui::Color32::BLACK, own, egui::Color32::WHITE]);
+                            ui.add_space(8.0);
+                            ui.strong(tr!("Per kleur lichter of donkerder", "Each colour lighter or darker"));
+                            if picking_colour {
+                                ui.colored_label(ACCENT, tr!("Houd de muisknop in op een kleur in de foto en sleep: omhoog wordt die kleur lichter, omlaag donkerder.", "Hold the mouse button on a colour in the photo and drag: up makes that colour lighter, down darker."));
+                                if ui.button(tr!("Klaar", "Done")).clicked() { want_colour = Some(false); }
+                            } else if ui.button(tr!("Sleep in de foto", "Drag in the photo")).clicked() { want_colour = Some(true); }
+                            for (i, name) in negconvert::digitaal::colour_names().into_iter().enumerate() {
+                                changed |= slider(ui, name, &mut s.mix[i], -100.0..=100.0);
+                            }
+                            if s.mix != [0.0; 8] && ui.button(tr!("Kleuren terug op 0", "Colours back to 0")).clicked() { s.mix = [0.0; 8]; changed = true; }
                         });
                     }
                     if on_tone && section_header(ui, &mut sections, "toon", tr!("Toon en licht", "Tone and light")) {
+                    let salgado = s.salgado > 0.0;
+                    if ui.add(egui::Button::new("Salgado").selected(salgado).min_size(egui::vec2(140.0, 32.0))).clicked() { s.salgado = if salgado { 0.0 } else { 100.0 }; changed = true; }
+                    ui.label(egui::RichText::new(tr!("Schaduwen en middentonen zo donker als in Amazônia van Sebastião Salgado. De lichten blijven staan.", "Shadows and midtones as dark as in Sebastião Salgado's Amazônia. The highlights stay as they are.")).small().weak());
+                    // (not down to 0: the slider would be gone while it is dragged)
+                    if salgado { changed |= slider_d(ui, tr!("Sterkte van Salgado (%)", "Strength of Salgado (%)"), &mut s.salgado, 5.0..=100.0, 100.0); }
+                    ui.add_space(8.0);
                     ui.label(tr!("Tooncurve (Tone Profile)", "Tone curve (Tone Profile)"));
                     // without a profile (saved before Multigrade was the start) it is Linear + Gamma
                     let current = tone_title(s.tone.as_deref().unwrap_or("linear_gamma"));
@@ -3850,7 +4034,8 @@ impl eframe::App for App {
 
                     }
                 }
-                if let Some(on) = want_white { self.pick_white = on; if on { new_view = Some(View::Result); } }
+                if let Some(on) = want_white { self.pick_white = on; if on { (self.pick_colour, self.colour_drag) = (false, None); new_view = Some(View::Result); } }
+                if let Some(on) = want_colour { (self.pick_colour, self.colour_drag) = (on, None); if on { self.pick_white = false; new_view = Some(View::Result); } }
                 self.lens_filter = lens_filter;
                 self.flat_new_name = flat_new_name;
                 self.flat_delete_ask = flat_delete_ask;
@@ -4117,6 +4302,19 @@ fn stroke_points(last: Option<(f32, f32)>, to: (f32, f32), step: f32) -> (Vec<(f
     (out, Some(at))
 }
 
+
+#[cfg(test)]
+mod wheel_tests {
+    #[test]
+    fn the_wheel_has_red_to_the_right_green_at_the_top_and_no_filter_in_the_middle() {
+        let at = |x: f32, y: f32| super::wheel_at(egui::vec2(x, y), 100.0, 42.0);
+        assert_eq!(at(100.0, 0.0), (0.0, 100.0));
+        assert_eq!(at(0.0, -50.0), (90.0, 50.0));
+        assert_eq!(at(-100.0, 0.0), (180.0, 100.0));
+        assert_eq!(at(0.0, 300.0), (270.0, 100.0), "beyond the rim it stays at the rim");
+        assert_eq!(at(2.0, 1.0), (42.0, 0.0));
+    }
+}
 
 #[cfg(test)]
 mod tests {

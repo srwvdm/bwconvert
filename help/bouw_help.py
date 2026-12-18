@@ -378,10 +378,11 @@ PAGES["light"] = {
 
 Dit blok staat er alleen in een map die op [[film|Film]] op **Digitaal** staat.
 
-- **Ontwikkeling** (−100 tot +100): hoe hard het 'negatief' van de foto is, naar rechts meer contrast en naar links vlakker. Op 0 is het iets zachter dan een gewone film, want een digitale opname heeft meer bereik dan een negatief. Wat de camera als middengrijs mat, komt net onder zone V, bij elke gradatie, en de schaduwen zijn al wat dieper gezet; alle schuiven werken vanaf daar.
+- **Ontwikkeling** (−100 tot +100): hoe hard het 'negatief' van de foto is, naar rechts meer contrast en naar links vlakker. Op 0 is het zachter dan een gewone film, ongeveer N−1, want een digitale opname heeft meer bereik dan een negatief. Wat de camera als middengrijs mat, komt in zone V. Elke camera legt dat middengrijs ergens anders in zijn raw (er zit meer dan een stop verschil tussen), dus BWConvert houdt dat per camera bij; een camera die het niet kent neemt het als een Sony of Nikon. Alle schuiven werken vanaf daar.
 - **Grijs maken uit**: *Zoals het oog* (standaard), *Zoals panchromatische film* (rood, groen en blauw even zwaar; ook met een echt geel of oranje filter voor de lens), of **alleen de rode, groene of blauwe pixels** van de Bayer-sensor. Die laatste drie zijn voor een echt, sterk filter voor de lens: daarachter komt bijna al het licht op één soort pixel. Witbalans en de filterschuiven doen dan niets.
 - **Witbalans**: zoals de camera stond, Daglicht, Bewolkt, Schaduw, Gloeilamp, Tl-licht, of zelf met kleurtemperatuur en tint. **Meet op iets grijs in de foto** en klik op een stoep, beton of een grijze muur: het programma rekent temperatuur en tint uit. Ook in zwart-wit maakt de witbalans uit: ze verandert hoe licht elke kleur als grijs wordt.
-- **Kleurfilter**: drie schuiven, *cyaan / rood*, *groen / magenta* en *geel / blauw*, met knoppen voor geel, oranje, rood, groen en blauw. Wat naar de kleur van het filter neigt wordt lichter, het tegenovergestelde donkerder: een rood filter maakt een blauwe lucht donker, een groen filter maakt blad licht. Grijs blijft grijs, dus de belichting loopt niet weg.
+- **Kleurfilter**: werkt op de kleurenfoto, voordat die zwart-wit wordt, als een filter voor de lens: het bepaalt hoeveel rood, groen en blauw meetellen in het grijs. De eigen kleur wordt lichter, de tegenovergestelde donkerder. *Geel* maakt een blauwe lucht iets donkerder, *Oranje* meer, *Rood* veel, met witte wolken; rood maakt ook rode bessen licht en hun blad donker. *Groen* maakt blad lichter en rood donkerder, *Blauw* maakt de lucht licht. Of kies zelf op het **kleurenwiel**: de richting is de kleur van het filter, en hoe verder van het midden, hoe sterker. Dubbelklik voor geen filter. Onder het wiel staan **Kleurtoon** (welke kleur), **Verzadiging** (hoe sterk het filter) en **Luminantie** (de gekozen kleur zelf lichter of donkerder). Grijs blijft grijs, dus de belichting loopt niet weg.
+- **Per kleur lichter of donkerder**: acht schuiven, van rood tot magenta, die alleen die kleur lichter of donkerder maken: Blauw naar links voor een donkerder lucht, Oranje naar rechts voor een lichter gezicht. Makkelijker: klik op **Sleep in de foto**, houd de muisknop in op de kleur die je bedoelt en sleep omhoog of omlaag. De schuiven gaan vanzelf mee.
 
 ## Toon en licht
 
@@ -393,12 +394,21 @@ Dit blok staat er alleen in een map die op [[film|Film]] op **Digitaal** staat.
 - **Helderheid (Brightness)** verplaatst de middentonen langs een curve die zwart en wit laat staan. Bij Multigrade loopt ze van −100 tot +100, bij de andere profielen van −50 tot +50.
 - **Contrast** (−100 tot +100) en **Schaduwen (Darks)**.
 - **Witclip**: lichten herstellen (+) of meer afknippen (−). **Zwartclip**: de donkerste tonen oplichten (+) of meer afknippen (−).
+- **Salgado**: een knop bovenaan. Hij maakt de schaduwen en middentonen zo donker als in *Amazônia* van Sebastião Salgado en laat de lichten staan: het onderste deel van het beeld zakt ongeveer een zone, alles vanaf het lichte grijs blijft waar het was. Met **Sterkte van Salgado** neem je minder. Nog een keer klikken zet hem uit.
 - **Zwartniveau voor de printer** (donkerste waarde, 0 tot 40 van 255): het donkerste van het beeld ligt op dit niveau in plaats van op zuiver zwart, voor een printer die de donkerste tonen als één zwart afdrukt. Standaard 0.
 - **Meer toon-instellingen**: Lichten, Witten, Zwarten, Lab Glow, Lab Fade, Soft Highs en Soft Lows.
 
 ## Zones
 
 Elf lange schuiven, één per zone van 0 (zwart) tot X (wit), met V als middengrijs. 1,0 is precies een stap van de zonebalk onder het beeld, ongeveer een stop. Een zone die je verschuift neemt de zones ernaast mee; **Veer naar de volgende zones (%)** bepaalt hoe zacht (standaard 70). Beweeg over een schuif om alleen die zone op het beeld te zien. **Zones terug op 0** zet ze terug.
+
+## Zonekaart
+
+De zones zijn die van Ansel Adams, van 0 tot en met X (Chris Johnson telt in *The Practical Zone System* tot IX). De waarde is het midden van de zone in een 8-bits beeld, van 0 (zwart) tot 255 (wit); daarnaast staat van welke tot welke waarde BWConvert iets in die zone telt. Zone V is 18% grijs, en dat is in sRGB 118. Van zwart tot V zijn het vijf gelijke stappen, en van V tot wit nog eens vijf.
+
+@@zonekaart nl@@
+
+Met **Zones** onder het beeld zie je in welke zone elk deel van je foto ligt.
 
 ## Haze, texture en clarity
 
@@ -421,10 +431,11 @@ De balk met **Zones** en **Clipping** (zie [[general|Aan de slag]]) helpt bij he
 
 This block is only there in a folder that is set to **Digital** on [[film|Film]].
 
-- **Development** (−100 to +100): how hard the 'negative' of the photo is, to the right more contrast and to the left flatter. At 0 it is a little softer than a normal film, because a digital photo has more range than a negative. What the camera measured as middle grey comes out just under zone V, at every grade, and the shadows are already set a little deeper; all sliders work from there.
+- **Development** (−100 to +100): how hard the 'negative' of the photo is, to the right more contrast and to the left flatter. At 0 it is softer than a normal film, about N−1, because a digital photo has more range than a negative. What the camera measured as middle grey comes out in zone V. Every camera puts that middle grey somewhere else in its raw (more than a stop apart), so BWConvert keeps it per camera; a camera it does not know is taken as a Sony or Nikon. All sliders work from there.
 - **Make the grey from**: *As the eye sees it* (default), *As panchromatic film* (red, green and blue alike; also with a real yellow or orange filter on the lens), or **only the red, green or blue pixels** of the Bayer sensor. Those last three are for a real, strong filter on the lens: behind it nearly all the light lands on one kind of pixel. White balance and the filter sliders do nothing then.
 - **White balance**: as the camera was set, Daylight, Cloudy, Shade, Tungsten, Fluorescent, or by hand with temperature and tint. **Measure on something grey in the photo** and click on a pavement, concrete or a grey wall: the program works out temperature and tint. In black and white the white balance matters too: it changes how light every color becomes as grey.
-- **Color filter**: three sliders, *cyan / red*, *green / magenta* and *yellow / blue*, with buttons for yellow, orange, red, green and blue. What leans to the color of the filter gets lighter, the opposite darker: a red filter darkens a blue sky, a green filter lightens leaves. Grey stays grey, so the exposure does not wander.
+- **Color filter**: works on the color photo, before it becomes black and white, like a filter on the lens: it sets how much red, green and blue count in the grey. Its own color gets lighter, the opposite darker. *Yellow* makes a blue sky a little darker, *Orange* more, *Red* a lot, with white clouds; red also makes red berries light and their leaves dark. *Green* makes leaves lighter and red darker, *Blue* makes the sky light. Or pick your own on the **color wheel**: the direction is the color of the filter, and the further from the middle, the stronger. Double-click for no filter. Under the wheel are **Hue** (which color), **Saturation** (how strong the filter is) and **Luminance** (the chosen color itself lighter or darker). Grey stays grey, so the exposure does not wander.
+- **Each color lighter or darker**: eight sliders, from red to magenta, that make only that color lighter or darker: Blue to the left for a darker sky, Orange to the right for a lighter face. Easier: click **Drag in the photo**, hold the mouse button on the color you mean and drag up or down. The sliders move along.
 
 ## Tone and light
 
@@ -436,12 +447,21 @@ This block is only there in a folder that is set to **Digital** on [[film|Film]]
 - **Brightness** moves the middle tones along a curve that leaves black and white where they are. On Multigrade it runs from −100 to +100, on the other profiles from −50 to +50.
 - **Contrast** (−100 to +100) and **Darks**.
 - **White clip**: recover highlights (+) or clip more (−). **Black clip**: lift the darkest tones (+) or clip more (−).
+- **Salgado**: a button at the top. It makes the shadows and midtones as dark as in Sebastião Salgado's *Amazônia* and leaves the highlights: the lower part of the picture drops about a zone, everything from light grey up stays where it was. **Strength of Salgado** gives less of it. Click again to turn it off.
 - **Black level for the printer** (darkest value, 0 to 40 out of 255): the darkest part of the picture lies at this level instead of pure black, for a printer that prints the darkest tones as one black. Default 0.
 - **More tone settings**: Lights, Whites, Blacks, Lab Glow, Lab Fade, Soft Highs and Soft Lows.
 
 ## Zones
 
 Eleven long sliders, one per zone from 0 (black) to X (white), with V as middle grey. 1.0 is exactly one step of the zone bar under the picture, about a stop. A zone you move takes its neighbours along; **Feather to the next zones (%)** sets how softly (default 70). Move over a slider to see only that zone on the picture. **Zones back to 0** puts them back.
+
+## Zone chart
+
+The zones are those of Ansel Adams, from 0 to X (Chris Johnson counts to IX in *The Practical Zone System*). The value is the middle of the zone in an 8-bit picture, from 0 (black) to 255 (white); next to it is from which value to which BWConvert counts something in that zone. Zone V is 18% grey, which is 118 in sRGB. From black to V there are five equal steps, and from V to white five more.
+
+@@zonekaart en@@
+
+With **Zones** under the picture you see in which zone every part of your photo lies.
 
 ## Haze, texture and clarity
 
@@ -559,13 +579,14 @@ PAGES["burn-dodge"] = {
 ## Wat er met de selectie gebeurt
 
 - **Lichter/donkerder in stops**: een stop is een stop; het licht wordt in lineair licht toegevoegd.
-- **Contrast (papiergraad)**: het contrast draait om de gemiddelde toon van de selectie.
+- **Andere papiergraad voor deze selectie (Multigrade)**: dit deel van de afdruk op zachter of harder papier, zoals in de doka met een ander filter. Kies met de grote schuif een gradatie van 00 (zacht) tot 5 (hard). Het negatief wordt voor dit deel opnieuw op het papier gezet: de middentoon blijft staan, het contrast wordt zachter of harder. Zet je later de gradatie van de hele foto om, dan houdt de selectie haar eigen gradatie. Werkt bij zwart-wit met het tooncurveprofiel Multigrade.
+- **Contrast (rekt de tonen, geen papier)**: het contrast draait om de gemiddelde toon van de selectie; een eenvoudige rek van het eindbeeld.
 - **Licht vóór de toonkromme (houdt tekening in lichten)** (bij een lucht-selectie standaard aan): het licht gaat naar het negatief, zoals onder een vergroter. Een heldere lucht die door belichting, helderheid of contrast is afgeknepen heeft in de scan nog wolken; met het licht vóór de curve komen die terug.
 - **Zones in deze selectie**: dezelfde elf zoneschuiven als op [[light|Adjust]], maar alleen binnen de selectie, met een eigen veer. Zo kun je in een stuk lucht de zones van de rest van de lucht lager zetten en de zones van de wolken op 0 laten.
 
 ## Opgeslagen en geëxporteerd
 
-De selecties staan per negatief in `negconvert-instellingen.json`; er wordt niets in het RAW-bestand of de PSD achteraf aangepast. Zonder selecties is de uitvoer ongewijzigd. In een PSD met lagen krijgt elke selectie een laag **Burn & Dodge: naam (stops, contrast)** met de selectie als laagmasker ([[export|Export]]).
+De selecties staan per negatief in `negconvert-instellingen.json`; er wordt niets in het RAW-bestand of de PSD achteraf aangepast. Zonder selecties is de uitvoer ongewijzigd. In een PSD met lagen krijgt elke selectie een laag **Burn & Dodge: naam (stops, gradatie, contrast)** met de selectie als laagmasker ([[export|Export]]).
 """, },
 "en": {"title": "Burn & Dodge", "short": "Making parts of the picture lighter or darker.",
 "lead": "As in the darkroom you make a part of the picture darker (burn) or lighter (dodge). You make a selection and say what should happen to it. It happens as the last step, after all other corrections.",
@@ -587,13 +608,14 @@ De selecties staan per negatief in `negconvert-instellingen.json`; er wordt niet
 ## What happens to the selection
 
 - **Lighter/darker in stops**: a stop is a stop; the light is added in linear light.
-- **Contrast (paper grade)**: the contrast turns round the average tone of the selection.
+- **Another paper grade for this selection (Multigrade)**: this part of the print on a softer or a harder paper, as in the darkroom with another filter. Choose a grade from 00 (soft) to 5 (hard) with the large slider. The negative is put on the paper again for this part: the middle tone stays, the contrast gets softer or harder. If you change the grade of the whole picture later, the selection keeps its own grade. Works for black and white with the Multigrade tone profile.
+- **Contrast (stretches the tones, no paper)**: the contrast turns round the average tone of the selection; a plain stretch of the finished picture.
 - **Light before the tone curve (keeps detail in highlights)** (on by default for a sky selection): the light goes to the negative, as under an enlarger. A bright sky that exposure, brightness or contrast clipped still has clouds in the scan; with the light before the curve they come back.
 - **Zones in this selection**: the same eleven zone sliders as on [[light|Adjust]], but only inside the selection, with a feather of their own. That way, in a piece of sky you can lower the zones of the rest of the sky and leave the zones of the clouds at 0.
 
 ## Kept and exported
 
-The selections are kept per negative in `negconvert-instellingen.json`; nothing in the RAW file or the PSD is changed afterwards. Without selections the output is unchanged. In a layered PSD every selection gets a layer **Burn & Dodge: name (stops, contrast)** with the selection as layer mask ([[export|Export]]).
+The selections are kept per negative in `negconvert-instellingen.json`; nothing in the RAW file or the PSD is changed afterwards. Without selections the output is unchanged. In a layered PSD every selection gets a layer **Burn & Dodge: name (stops, grade, contrast)** with the selection as layer mask ([[export|Export]]).
 """, },
 }
 
@@ -743,6 +765,11 @@ p.lead { font-size: 1.1rem; color: var(--muted); margin: 0 0 1rem; }
 ul { padding-left: 1.3rem; }
 li { margin: .3rem 0; }
 code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: .92em ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+table.zonekaart { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: .95rem; line-height: 1.4; }
+table.zonekaart th, table.zonekaart td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: middle; }
+table.zonekaart th { color: var(--muted); font-weight: 600; }
+table.zonekaart td.vlak { width: 4.2em; text-align: center; font-weight: 650; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+table.zonekaart td.getal { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 ol.modules, ul.modules { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: 10px; }
 ol.modules { counter-reset: stap; }
 ol.modules li, ul.modules li { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
@@ -765,6 +792,49 @@ def inline(text):
     t = re.sub(r"(?<![\w*])\*([^*\n]+)\*(?![\w*])", r"<em>\1</em>", t)
     return t
 
+ZONEKAART = {
+  "nl": (("Zone", "Waarde", "Van tot", "Zo hoort het eruit te zien"), [
+    "Zwart, zonder enige tekening.",
+    "Bijna zwart, nog geen structuur: diepe kieren.",
+    "Zwart met een eerste spoor van structuur: zwarte stof, zwart haar, diepe schaduw.",
+    "Donkergrijs met volle tekening, de belangrijke schaduwen: donker blad, bruin haar, een spijkerbroek.",
+    "Donker middengrijs: een donkere huid, schaduw in een landschap.",
+    "**Middengrijs, de grijskaart van 18%**: steen, verweerd hout, een diepblauwe lucht.",
+    "Licht middengrijs: een lichte huid in het licht.",
+    "Lichtgrijs met volle tekening, de belangrijke lichten: beton in de zon, lichte kleding.",
+    "Wit met structuur: sneeuw, papier, een witte muur.",
+    "Wit, bijna zonder tekening.",
+    "Papierwit, zonder tekening: lampen, schittering.",
+  ]),
+  "en": (("Zone", "Value", "From to", "What it should look like"), [
+    "Black, without any detail.",
+    "Nearly black, no texture yet: deep cracks.",
+    "Black with a first trace of texture: black cloth, black hair, deep shadow.",
+    "Dark grey with full detail, the important shadows: dark leaves, brown hair, blue jeans.",
+    "Dark middle grey: dark skin, shadow in a landscape.",
+    "**Middle grey, the 18% grey card**: stone, weathered wood, a deep blue sky.",
+    "Light middle grey: light skin in the light.",
+    "Light grey with full detail, the important highlights: concrete in the sun, light clothes.",
+    "White with texture: snow, paper, a white wall.",
+    "White, with hardly any detail.",
+    "Paper white, without detail: lamps, glints.",
+  ]),
+}
+
+def zonekaart(lang):
+    # the same sums as zones.rs: five equal steps from black to 18% grey (sRGB), five more from there to white
+    mid = 1.055 * 0.18 ** (1 / 2.4) - 0.055
+    def zone_of(v): return 5 * v / mid if v <= mid else 5 + 5 * (v - mid) / (1 - mid)
+    def value_of(z): return mid * z / 5 if z <= 5 else mid + (1 - mid) * (z - 5) / 5
+    head, texts = ZONEKAART[lang]
+    rows = []
+    for z, roman in enumerate(["0", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]):
+        inside = [v for v in range(256) if z - 0.5 <= zone_of(v / 255) < z + 0.5 or (z == 10 and v == 255)]
+        value = int(value_of(z) * 255 + 0.5)
+        ink = "#fff" if value < 128 else "#000"
+        rows.append('<tr><td class="vlak" style="background:rgb(%d,%d,%d);color:%s">%s</td><td class="getal">%d</td><td class="getal">%d&ndash;%d</td><td>%s</td></tr>' % (value, value, value, ink, roman, value, inside[0], inside[-1], inline(texts[z])))
+    return '<table class="zonekaart">\n<thead><tr>%s</tr></thead>\n<tbody>\n%s\n</tbody>\n</table>' % ("".join("<th>%s</th>" % h for h in head), "\n".join(rows))
+
 def body_html(text):
     out, para, items = [], [], []
     def flush_p():
@@ -780,6 +850,7 @@ def body_html(text):
     for line in text.strip().split("\n"):
         s = line.rstrip()
         if not s: flush_p(); flush_l(); flush_n(); continue
+        if s.startswith("@@zonekaart "): flush_p(); flush_l(); flush_n(); out.append(zonekaart(s.split()[1].strip("@"))); continue
         if s.startswith("## "): flush_p(); flush_l(); flush_n(); out.append("<h2>" + inline(s[3:]) + "</h2>"); continue
         if s.startswith("- "): flush_p(); flush_n(); items.append(s[2:]); continue
         m = re.match(r"(\d+)\. (.*)", s)

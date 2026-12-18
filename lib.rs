@@ -575,6 +575,8 @@ pub struct Settings {
     pub lights: f32,
     pub whites: f32,
     pub blacks: f32,
+    /// Shadows and midtones as dark as in Salgado's Amazônia, 0..100 (0 = off); see [`zones::salgado_curve`].
+    pub salgado: f32,
     /// Lab Fade / Lab Glow, -100..100.
     pub fade: f32,
     pub glow: f32,
@@ -670,8 +672,16 @@ pub struct Settings {
     pub wb_tint: f32,
     /// What the grey of a digital photo is made from.
     pub grey_from: GreyFrom,
-    /// The colour filter sliders of a digital photo, -100..100: cyan-red, green-magenta, yellow-blue.
-    pub filter: [f32; 3],
+    /// The colour filter of a digital photo: its hue in degrees (0 = red) and how strong it is, 0..100 (0 = no filter).
+    pub filter_hue: f32,
+    pub filter_strength: f32,
+    /// How much lighter (+) or darker (-) the colour at `filter_hue` becomes as grey, -100..100.
+    pub filter_light: f32,
+    /// How much lighter (+) or darker (-) each of eight colours of a digital photo becomes as grey, -100..100; see [`digitaal::colour_names`].
+    pub mix: [f32; 8],
+    /// The three filter sliders of earlier versions, as a saved file has them; [`load_settings`] turns them into the filter above.
+    #[serde(rename = "filter", skip_serializing)]
+    pub old_filter: [f32; 3],
 }
 
 /// The tone profile a negative starts with: black and white on the model of Multigrade paper (colour output: the preset's own).
@@ -683,11 +693,11 @@ pub const DEFAULT_JPG_QUALITY: u8 = 90;
 impl Default for Settings {
     fn default() -> Self {
         Self { paper_soft: 0.0, detail_middle: false, crop: None, dust: None, hair: None, dodge: Vec::new(), zones: [0.0; 11], zone_feather: 70.0, paper_gamma: 1.15, grade: DEFAULT_GRADE, fixed_ends: false, gamma_grade: DEFAULT_GRADE, edge: 3.0, dodge_layers: true, psd: true, tiff: false, tiff_packing: TiffPacking::Zip, tiff_gray: false, dng: false, jpg: false, jpg_quality: DEFAULT_JPG_QUALITY, spots: Vec::new(), flip: true, rot: 0, gray: true, right: false, preset: "Standard".into(), exposure: 0.0, brightness: 0.0, contrast: 0.0, darks: 0.0,
-            tone: Some(DEFAULT_TONE.into()), lights: 0.0, whites: 0.0, blacks: 0.0, fade: 0.0, glow: 0.0, soft_highs: 0.0, soft_lows: 0.0, white_clip: 0.0, black_clip: 0.0, black_level: DEFAULT_BLACK_LEVEL, film_base: None, format_ratio: None,
+            tone: Some(DEFAULT_TONE.into()), lights: 0.0, whites: 0.0, blacks: 0.0, salgado: 0.0, fade: 0.0, glow: 0.0, soft_highs: 0.0, soft_lows: 0.0, white_clip: 0.0, black_clip: 0.0, black_level: DEFAULT_BLACK_LEVEL, film_base: None, format_ratio: None,
             wb: "as_is".into(), auto_neutral: true, temp: 0.0, tint: 0.0, saturation: 0.0, look: None, border: None, presat: None, lens_on: true, lens: None, lens_ca: true, flat: None, keystone: false, mono: true,
             mids: [0.0; 3], highs: [0.0; 3], highs_range: 30.0, lows: [0.0; 3], lows_range: 30.0,
             local_contrast: 0.0, local_radius: 1.0, sharpen: 0.0, sharpen_radius: 1.0, sharpen_detail: 25.0, sharpen_masking: 0.0, haze: 0.0, texture: 0.0, clarity: 0.0, grain_spare: 0.0,
-            digital: false, develop: 0.0, wb_mode: WhiteBalance::Camera, wb_kelvin: 5500.0, wb_tint: 0.0, grey_from: GreyFrom::Eye, filter: [0.0; 3] }
+            digital: false, develop: 0.0, wb_mode: WhiteBalance::Camera, wb_kelvin: 5500.0, wb_tint: 0.0, grey_from: GreyFrom::Eye, filter_hue: 0.0, filter_strength: 0.0, filter_light: 0.0, mix: [0.0; 8], old_filter: [0.0; 3] }
     }
 }
 
@@ -810,7 +820,11 @@ pub fn load_settings(dir: &Path) -> std::collections::HashMap<String, Settings> 
     // the folder says whether it holds scans of film or digital photos; and the result is always black and white (settings saved when
     // there still was colour output get it too)
     let digital = load_film_info(dir).digitaal;
-    for s in all.values_mut() { s.digital = digital; s.gray = true; }
+    for s in all.values_mut() {
+        s.digital = digital;
+        s.gray = true;
+        if let Some((hue, strength)) = digitaal::filter_from_old(std::mem::take(&mut s.old_filter)).filter(|_| s.filter_strength == 0.0) { (s.filter_hue, s.filter_strength) = (hue, strength); }
+    }
     all
 }
 
@@ -1780,6 +1794,16 @@ pub fn paper_grade_of(s: &Settings) -> Option<f32> {
     (s.tone.as_deref() == Some("multigrade") && s.gray).then_some(s.grade)
 }
 
+/// The grade a burn and dodge selection is printed on, when that is another one than the picture's: only on Multigrade paper (a grey
+/// result with that profile), the grade being one of [`GRADES`].
+pub fn region_grade(s: &Settings, r: &Region) -> Option<f32> {
+    let picture = paper_grade_of(s)?;
+    r.grade.filter(|g| g.is_finite() && paper::grade_index(*g) != paper::grade_index(picture)).map(|g| GRADES[paper::grade_index(g)].0)
+}
+
+/// Whether a selection needs the picture converted again for it: its light given before the tone curve, or another paper grade.
+fn own_pass(s: &Settings, r: &Region) -> bool { (r.before_curve && r.ev != 0.0) || region_grade(s, r).is_some() }
+
 /// The grade on top of Linear + Gamma (see [`paper_gamma_of`]) for a grey result: harder or softer around the middle of the
 /// picture, 2 as it is.
 pub fn gamma_grade_of(s: &Settings) -> Option<f32> {
@@ -1845,7 +1869,7 @@ pub fn tone_curve(s: &Settings, n: usize, density_range: Option<f32>, middle: Op
     let c = lightcraft_film::tone::Curve::new(&params);
     // after the conversion: the paper gamma and grade, contrast beyond the engine's ±50 (a curve of our own), the zones, the lift of Zwartclip
     // above 0 and the black level, in the order the conversion does them
-    let after = compose_curves(compose_curves(gamma_paper_curve(s, middle.unwrap_or_else(zones::mid_grey)), contrast_curve(s.contrast - s.contrast.clamp(-50.0, 50.0))), zone_curve(&s.zones, s.zone_feather));
+    let after = compose_curves(compose_curves(compose_curves(gamma_paper_curve(s, middle.unwrap_or_else(zones::mid_grey)), contrast_curve(s.contrast - s.contrast.clamp(-50.0, 50.0))), zones::salgado_curve(s.salgado)), zone_curve(&s.zones, s.zone_feather));
     let lift = recovery::ShadowLift::new(shadow_knee(s.black_clip));
     let floor = s.black_level.clamp(0.0, 80.0) / 255.0;
     let finish = |y: f32| {
@@ -2032,7 +2056,8 @@ fn render_round(cut: &Cutout, s: &Settings, long_edge: Option<usize>, measured: 
     let knee_hi = highlight_knee_stops(s.white_clip);
     // Multigrade: the negative printed on paper, in place of the engine's levels and curve; its other settings act on the print
     // (the paper has its own shoulder for Witclip above 0, so the engine's is left out there)
-    let paper_print = |p: &lightcraft_film::Params| paper_grade_of(s).map(|g| paper::Print::new_soft(g, &measured.1, s.white_clip, s.black_clip, p, analysis.base, measured.3, s.paper_soft));
+    let paper_print_on = |g: f32, p: &lightcraft_film::Params| paper::Print::new_soft(g, &measured.1, s.white_clip, s.black_clip, p, analysis.base, measured.3, s.paper_soft);
+    let paper_print = |p: &lightcraft_film::Params| paper_grade_of(s).map(|g| paper_print_on(g, p));
     let printed = paper_print(&params);
     let shoulder = if printed.is_some() { None } else { recovery::Shoulder::new(&analysis, &params, knee_hi) };
     let lift = recovery::ShadowLift::new(shadow_knee(s.black_clip));
@@ -2044,7 +2069,7 @@ fn render_round(cut: &Cutout, s: &Settings, long_edge: Option<usize>, measured: 
     // the zones made lighter or darker: part of the global corrections
     // the gamma and grade of the paper (Linear + Gamma), contrast beyond the engine's ±50, then the zones moved: one lookup table on
     // the converted lightness
-    let zone_lut = compose_curves(compose_curves(gamma_paper_curve(s, grade_middle.unwrap_or_else(zones::mid_grey)), contrast_curve(s.contrast - s.contrast.clamp(-50.0, 50.0))), zone_curve(&s.zones, s.zone_feather));
+    let zone_lut = compose_curves(compose_curves(compose_curves(gamma_paper_curve(s, grade_middle.unwrap_or_else(zones::mid_grey)), contrast_curve(s.contrast - s.contrast.clamp(-50.0, 50.0))), zones::salgado_curve(s.salgado)), zone_curve(&s.zones, s.zone_feather));
     let st = long_edge.map(|l| cw.max(ch).div_ceil(l.max(1)).max(1)).unwrap_or(1);
     let (sw, sh) = (cw / st, ch / st);
     let (ow, oh) = if s.rot % 2 == 1 { (sh, sw) } else { (sw, sh) };
@@ -2108,7 +2133,7 @@ fn render_round(cut: &Cutout, s: &Settings, long_edge: Option<usize>, measured: 
     // from the same picture). A selection that gets its light before the tone curve is converted once more below: it gets them too,
     // and for that the picture as it was is kept.
     let detail_on = detail::is_on(s) || effects::is_on(s);
-    let plain = (detail_on && s.dodge.iter().any(|r| r.on && r.before_curve && r.ev != 0.0)).then(|| out.clone());
+    let plain = (detail_on && s.dodge.iter().any(|r| r.on && own_pass(s, r))).then(|| out.clone());
     // the black film edge the cut-out holds is no picture: the effects' planes must not measure it (in pixels of this result)
     let fe = cut.film_edge_for(s.rot);
     let edge = ((ow as f32 * fe.0) as usize, (oh as f32 * fe.1) as usize);
@@ -2120,25 +2145,26 @@ fn render_round(cut: &Cutout, s: &Settings, long_edge: Option<usize>, measured: 
         let area = geom_key(cut.geom);
         let to_cut = |x: f32, y: f32| match cut.geom { Some(g) => scan_to_cutout(&g, x, y), None => (x, y) };
         let mut names = Vec::new();
-        let layers: Vec<dodge::Layer> = s.dodge.iter().enumerate().filter(|(_, r)| r.on && (r.ev != 0.0 || r.contrast != 0.0 || r.zones.iter().any(|z| *z != 0.0)) && r.has_shape()).filter_map(|(i, r)| {
+        let layers: Vec<dodge::Layer> = s.dodge.iter().enumerate().filter(|(_, r)| r.on && (r.ev != 0.0 || r.contrast != 0.0 || region_grade(s, r).is_some() || r.zones.iter().any(|z| *z != 0.0)) && r.has_shape()).filter_map(|(i, r)| {
             let mask = dodge::mask_for(r, cw, ch, area, &to_cut);
             if mask.is_empty() { return None; }
             let label = if r.name.trim().is_empty() { trf!("Selectie {}", "Selection {}", i + 1) } else { r.name.trim().to_string() };
             let mut what = Vec::new();
             if r.zones.iter().any(|z| *z != 0.0) { what.push("zones".to_string()); }
             if r.ev != 0.0 { what.push(format!("{:+.1} stop", r.ev)); }
+            if let Some(g) = region_grade(s, r) { what.push(format!("{} {}", tr!("gradatie", "grade"), paper::grade_name(g))); }
             if r.contrast != 0.0 { what.push(format!("contrast {:+.0}", r.contrast)); }
             names.push(format!("Burn & Dodge: {label} ({})", what.join(", ")));
             // the light before the tone curve: the whole picture converted again with the exposure moved by the selection's stops
-            let alt = (r.before_curve && r.ev != 0.0).then(|| {
+            let alt = own_pass(s, r).then(|| {
                 let mut moved = params;
-                moved.exposure = (moved.exposure + r.ev).clamp(-10.0, 10.0);
+                if r.before_curve { moved.exposure = (moved.exposure + r.ev).clamp(-10.0, 10.0); }
                 let conv = Converter::new(&analysis, &moved, Encoding::Linear, None);
                 let mut t = Box::new(lightcraft_film::Tables::default());
                 if quick { conv.tables(&mut t); }
                 let wanted = |ox: usize, oy: usize| { let (u, v) = result_to_cut_uv(ox, oy, ow, sw, sh, st, rot, flip, cw, ch); let m = mask.sample(u, v); (if r.invert { 1.0 - m } else { m }) > 0.003 };
                 // the shoulder follows the moved exposure: the light is moved before the conversion clips
-                let moved_print = paper_print(&moved);
+                let moved_print = region_grade(s, r).map(|g| paper_print_on(g, &moved)).or_else(|| paper_print(&moved));
                 let shoulder = if moved_print.is_some() { None } else { recovery::Shoulder::new(&analysis, &moved, knee_hi) };
                 let mut alt = convert_pass(&PassGeometry { paper: moved_print.as_ref(), buf, cw, st, sw, sh, ow, oh, rot, flip, gray, quick, shoulder: shoulder.as_ref(), lift: lift_ref }, &conv, &t, zone_lut.as_deref(), &wanted);
                 if let Some(plain) = plain.as_deref() {
@@ -2150,7 +2176,7 @@ fn render_round(cut: &Cutout, s: &Settings, long_edge: Option<usize>, measured: 
                 }
                 alt
             });
-            Some(dodge::Layer { mask, invert: r.invert, ev: if alt.is_some() { 0.0 } else { r.ev }, contrast: r.contrast, zones: zone_curve(&r.zones, r.zone_feather), alt })
+            Some(dodge::Layer { mask, invert: r.invert, ev: if alt.is_some() && r.before_curve { 0.0 } else { r.ev }, contrast: r.contrast, zones: zone_curve(&r.zones, r.zone_feather), alt })
         }).collect();
         if !layers.is_empty() {
             let (rot, flip) = (s.rot % 4, s.flip);
@@ -3254,7 +3280,8 @@ mod paper_render_tests {
         assert!(soft[3 * w / 4] < two[3 * w / 4] && two[3 * w / 4] < hard[3 * w / 4], "highlights");
 
         // every other slider still does something
-        let changes: [(&str, fn(&mut Settings)); 12] = [
+        let changes: [(&str, fn(&mut Settings)); 13] = [
+            ("salgado", |s| s.salgado = 100.0),
             ("exposure", |s| s.exposure = 0.5), ("brightness", |s| s.brightness = 15.0), ("contrast", |s| s.contrast = 30.0), ("darks", |s| s.darks = 25.0),
             ("lights", |s| s.lights = 25.0), ("whites", |s| s.whites = 25.0), ("blacks", |s| s.blacks = 25.0), ("fade", |s| s.fade = 50.0),
             ("white clip below 0", |s| s.white_clip = -4.0), ("black clip below 0", |s| s.black_clip = -4.0), ("black level", |s| s.black_level = 20.0),
@@ -3277,10 +3304,32 @@ mod paper_render_tests {
         // light before the tone curve is light on the paper: burning a stop there is printing that part a stop darker
         let (x0, x1, y1) = (w as f32 / 2.0, w as f32 - 3.0, h as f32 - 3.0);
         let part = Region { ev: -1.0, before_curve: true, feather: 0.0, smooth: 0.0, gap: 0.0, strokes: vec![vec![[x0, 3.0], [x1, 3.0], [x1, y1], [x0, y1], [x0, 3.0]]], ..Region::default() };
-        let (burnt, _) = row(&Settings { dodge: vec![part], ..plain.clone() });
+        let (burnt, _) = row(&Settings { dodge: vec![part.clone()], ..plain.clone() });
         let (darker, _) = row(&Settings { exposure: -1.0, ..plain.clone() });
         assert!((burnt[3 * w / 4] - darker[3 * w / 4]).abs() < 1.0, "{} against {}", burnt[3 * w / 4], darker[3 * w / 4]);
         assert!((burnt[w / 4] - two[w / 4]).abs() < 0.01);
+
+        // another grade for a part is printing that part on that grade: the same as the whole picture on it, in that part only
+        let on_grade = |grade: Option<f32>| Region { grade, feather: 0.0, smooth: 0.0, gap: 0.0, strokes: part.strokes.clone(), ..Region::default() };
+        let (part_hard, _) = row(&Settings { dodge: vec![on_grade(Some(5.0))], ..plain.clone() });
+        for x in [3 * w / 4, w - 20] { assert!((part_hard[x] - hard[x]).abs() < 1.0, "x {x}: {} against {}", part_hard[x], hard[x]); }
+        assert!((part_hard[w / 4] - two[w / 4]).abs() < 0.01, "the rest keeps the grade of the picture");
+        assert!(part_hard[3 * w / 4] > two[3 * w / 4] + 3.0, "harder paper in the highlights");
+        let (part_soft, _) = row(&Settings { dodge: vec![on_grade(Some(-1.0))], ..plain.clone() });
+        assert!(part_soft[3 * w / 4] < two[3 * w / 4] - 3.0, "softer paper in the highlights");
+        // right at the edge of the selection the grades meet in the middle tone, which stays put on every grade
+        assert!((part_hard[w / 2 + 2] - hard[w / 2 + 2]).abs() < 1.5 && (part_hard[w / 2 - 2] - two[w / 2 - 2]).abs() < 0.01, "{} {}", part_hard[w / 2 + 2], hard[w / 2 + 2]);
+        // the grade of the picture itself, or none, changes nothing; the light of the selection comes on top of its grade
+        for same in [Some(2.0), Some(2.2), None] { assert_eq!(row(&Settings { dodge: vec![on_grade(same)], ..plain.clone() }).0, two, "{same:?}"); }
+        let mut hard_and_dark = on_grade(Some(5.0));
+        hard_and_dark.ev = -1.0;
+        let (both, _) = row(&Settings { dodge: vec![hard_and_dark], ..plain.clone() });
+        assert!(both[3 * w / 4] < part_hard[3 * w / 4] - 3.0, "burnt as well as harder: {} against {}", both[3 * w / 4], part_hard[3 * w / 4]);
+        // a grade of its own does not exist without the paper: colour output, and Linear + Gamma, print the selection as they do without
+        let no_paper = Settings { tone: None, ..plain.clone() };
+        assert_eq!(region_grade(&Settings { dodge: vec![on_grade(Some(5.0))], ..no_paper.clone() }, &on_grade(Some(5.0))), None);
+        assert_eq!(region_grade(&plain, &on_grade(Some(5.0))), Some(5.0));
+        assert_eq!(row(&Settings { dodge: vec![on_grade(Some(5.0))], ..no_paper.clone() }).0, row(&no_paper).0);
 
         // there is no colour on this paper: colour output is as without a chosen profile (the preset's own), whatever the grade
         let colour = |tone: Option<&str>| row(&Settings { gray: false, tone: tone.map(Into::into), grade: 5.0, ..plain.clone() }).0;

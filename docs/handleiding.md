@@ -28,7 +28,7 @@ Het programma heet nu BWConvert (`bwconvert` en `bwconvert-gui`; de oude namen b
   zones, burn & dodge, retouch. Middengrijs van de camera komt net onder zone V, bij elke gradatie; contrast, belichting en schaduwen van de
   nulstand zijn geijkt tegen filmomzettingen (`digitaal.rs`: `GAMMA`, `DARKER`, `DARKS`).
 * Op het tabblad **Adjust** (heette *Licht*) staan dan: Ontwikkeling, witbalans (met meten op iets grijs), waar het grijs uit komt (oog,
-  panchromatisch, alleen de rode, groene of blauwe pixels) en drie kleurfilterschuiven.
+  panchromatisch, alleen de rode, groene of blauwe pixels) en kleurfilters (te kiezen op een kleurenwiel) en acht schuiven die één kleur lichter of donkerder maken.
 * **Camera, lens en datum** komen bij digitaal uit de raws (`digitaal::shot_of`): op *Film*, onder de bestandsnaam van elke foto (met diafragma, tijd en ISO) en
   boven het contactvel. Wat onder *Zelf invullen* staat gaat voor. Wat in de eigen notities van de fabrikant staat (lens van Pentax en Nikon,
   belichting van een Panasonic of een oude Canon) komt van Exiv2, geladen als `libgexiv2.so.2` er is (`digitaal.rs`: `mod exiv2`).
@@ -38,7 +38,7 @@ Het programma heet nu BWConvert (`bwconvert` en `bwconvert-gui`; de oude namen b
 * **Contactvel**: op *Export*, of `bwconvert contactvel MAP` (`contactvel.rs`). Een PDF op A4 of A3, 300 dpi.
 * **Kleuruitvoer is eruit.** Wat hieronder nog over kleur staat (preset, *Kleur tonen*, `--color`) is geschiedenis.
 * Op de opdrachtregel: `--digitaal`, `--ontwikkeling N`, `--witbalans camera|daglicht|bewolkt|schaduw|gloeilamp|tl|KELVIN[,TINT]`,
-  `--grijs-uit oog|pan|rood|groen|blauw`, `--filter R,M,B`. Een map die in het venster op digitaal staat heeft `--digitaal` niet nodig.
+  `--grijs-uit oog|pan|rood|groen|blauw`, `--filter rood` (of geel, oranje, groen, blauw, of TINT,STERKTE), `--kleuren R,O,G,G,A,B,P,M`. Een map die in het venster op digitaal staat heeft `--digitaal` niet nodig.
 
 ## Venster (`bwconvert-gui`)
 
@@ -563,10 +563,10 @@ deed, met een vraag vooraf en ongedaan maken, en kopiëren gaat via het tabblad.
 - Teken met de muis op het beeld (elke beweging wordt gevolgd, niet van punt naar punt). Waar lijnen elkaar kruisen, of dicht bij
   elkaar of bij hun eigen begin komen, is het omsloten gebied de selectie. Meerdere lijnen samen kunnen één gebied insluiten.
 - Na het tekenen: **Gladstrijken** (rondt de omtrek af), **Zachte rand** (veer) en **Gaten dichten** (hoe ver lijnen uit elkaar
-  mogen eindigen en toch sluiten). Per selectie: **Lichter/donkerder in stops** en **Contrast (papiergraad)**, en **Omkeren**.
+  mogen eindigen en toch sluiten). Per selectie: **Lichter/donkerder in stops**, **Andere papiergraad voor deze selectie (Multigrade)**, **Contrast (rekt de tonen, geen papier)** en **Omkeren**.
 - Gebeurt bij het omzetten vanuit het RAW-bestand, als laatste stap, na alle globale correcties: het licht wordt in lineair
-  licht toegevoegd (een stop is een stop; met **Licht vóór de toonkromme** juist vóór de kromme, zie hieronder), het contrast draait
-  om de gemiddelde toon van de selectie (de papiergraad). De selecties staan per negatief in `negconvert-instellingen.json`; er wordt niets in het
+  licht toegevoegd (een stop is een stop; met **Licht vóór de toonkromme** juist vóór de kromme, zie hieronder), met een andere papiergraad wordt het negatief voor de selectie
+  opnieuw op het papier gezet; het contrast draait om de gemiddelde toon van de selectie. De selecties staan per negatief in `negconvert-instellingen.json`; er wordt niets in het
   RAW-bestand of de PSD achteraf aangepast. Zonder selecties is de uitvoer ongewijzigd.
 - Pen **Toevoegen** (oranje lijnen) maakt de selectie, pen **Verwijderen** (cyaan lijnen) haalt een omsloten gebied er weer uit.
   Shift = tijdelijk de andere pen. "Laatste lijn ongedaan" neemt de laatst getekende lijn terug, welke pen het ook was.
@@ -906,6 +906,12 @@ geen licht verloren. BWConvert meet dat voor je, bij elke scan, en zegt er iets 
   (gekozen of in de blanke film rond het beeld gevonden).
 - De berekening staat in `scancheck.rs` (5 tests).
 
+## Salgado
+
+De knop *Salgado* bovenaan *Toon en licht* (opdrachtregel: `--salgado N`, 0 tot 100) legt één curve over het omgezette beeld: de schaduwen
+en middentonen worden zo donker als in *Amazônia* van Sebastião Salgado, en alles vanaf 205 van 255 blijft precies zoals het was. Een toon
+van 106 wordt 82, een van 65 wordt 42. De curve komt na de gradatie en het contrast en voor de zones, en is te zien in de curve van het blok.
+
 ## Zwartniveau voor de printer (optioneel)
 
 Wil je dat het donkerste van het eindbeeld niet op zuiver zwart ligt, voor een printer die de donkerste tonen als één zwart afdrukt, dan is er na de
@@ -942,9 +948,20 @@ conversie, na de tooncurve, de zones en burn & dodge, een **zwartniveau**: schui
 - Snelheid: de curve wordt per keer dat het venster tekent gemaakt met een kleinere tabel dan de conversie (1200 stappen in plaats van 12000):
   gemeten 2 ms bij een zware combinatie van schuiven en 0,3 ms voor alleen het papier. Het venster wordt er niet merkbaar trager van.
 
+## Multigrade per selectie
+
+In de doka druk je een deel van de foto soms op zachter of harder papier af, met een ander filter. Dat kan in Burn & Dodge: zet bij een
+selectie **Andere papiergraad voor deze selectie (Multigrade)** aan en kies met de grote schuif een gradatie van 00 (zacht) tot 5
+(hard). Het negatief wordt voor dat deel opnieuw op het papier gezet, met hetzelfde papiermodel als de hele foto: de middentoon blijft
+staan, het contrast wordt zachter of harder, en de schaduwen en lichten vallen zoals op dat papier. De gradatie is een eigen
+gradatie: zet je later de gradatie van de hele foto om, dan houdt de selectie de hare. De gradatie van de foto zelf kiezen is niets
+doen. Licht (stops), zones en de contrastschuif van de selectie komen erbovenop. Het werkt bij zwart-wit met het tooncurveprofiel
+Multigrade; bij kleur of Linear + Gamma staat de keuze uit. Een selectie met een eigen gradatie krijgt in een PSD met lagen een laag
+**Burn & Dodge: naam (gradatie 4)**.
+
 ## Contrast tot ±100
 
-- De schuif **Contrast** (tabblad Licht) en **Contrast (papiergraad)** (Burn & Dodge, per selectie) lopen van −100 tot +100. De conversie
+- De schuif **Contrast** (tabblad Licht) en **Contrast (rekt de tonen, geen papier)** (Burn & Dodge, per selectie) lopen van −100 tot +100. De conversie
   zelf gaat tot ±50; wat daarboven komt (de laatste 50) is dezelfde S-curve, in BWConvert zelf, als onderdeel van de conversie en vóór
   de zones. De curve in "Toon en licht" toont dat mee. Op de opdrachtregel: `--contrast` tot ±100.
 - Een zoneschuif laat bij het slepen niet meer de kleur van die zone op het beeld zien: je ziet direct het effect van de correctie. De

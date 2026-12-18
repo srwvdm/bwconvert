@@ -49,6 +49,7 @@ These were read or compared for ideas only. No code, data, curves or model weigh
 
 - **Negative Lab Pro**, **NegaDoctor**: LightCraft's film tool follows the Edit screen of Negative Lab Pro; negconvert's README compares behaviour.
 - **NegPy**, https://github.com/marcinz606/NegPy (GPL-3.0).
+- **RapidRAW**, https://github.com/CyberTimon/RapidRAW (AGPL-3.0): looked at for how its black-and-white mode is set up, with a filter as a mix of red, green and blue and a slider per colour that can also be dragged on the photo. The colour filters in `digitaal.rs` are written for negconvert; no code or constants of it are used.
 - **Spotless-Film**, https://github.com/yahyarahhawi/Spotless-Film (all rights reserved: nothing of it can be used).
 - **darktable**: output was compared with it (and DNG files opened in it); it is not a dependency.
 
