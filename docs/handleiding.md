@@ -635,10 +635,13 @@ deed, met een vraag vooraf en ongedaan maken, en kopiëren gaat via het tabblad.
   gevonden en teken je de selectie met de muis. Getest op zestien negatieven (xx en xx+1, de China-foto): de skyline,
   boomtoppen en gebouwen worden gevolgd, wolken en de zon zitten erin, de zwarte houderrand en kale takken niet. Twee
   scènes (een donker bos en een nachtfoto) leveren geen lucht op, zoals de bedoeling is.
-- **Licht vóór de toonkromme** (vinkje per selectie, bij een lucht-selectie standaard aan): het licht gaat naar het negatief,
+- **Licht vóór de toonkromme** (vinkje per selectie, standaard aan voor een nieuwe selectie; een bewaarde selectie blijft zoals ze was): het licht gaat naar het negatief,
   vóór de toonkromme, zoals onder een vergroter. Een heldere lucht die door belichting, helderheid of contrast is afgeknepen
   heeft in de scan nog wolken: met het licht vóór de kromme komen die terug. Met het vinkje uit gaat het licht naar het klare
-  beeld, zoals tot nu toe: wat al wit was wordt dan alleen grijs en vlak. Een selectie met dit vinkje laat het hele beeld
+  beeld: wat al wit was wordt dan alleen grijs en vlak, en de korrel komt niet terug (de lichten van een dicht negatief liggen onder de
+  tenen van de papierkromme en zijn zonder doordrukken al een vlak plateau; pas met het licht vóór de kromme komt de korrel erin terug,
+  en een doordruk van −0,2 stop is daarvoor te zwak, rond −1 stop werkt het). De korrel is wat een analoog negatief van een digitale foto
+  onderscheidt, daarom staat het vinkje standaard aan. Een selectie met dit vinkje laat het hele beeld
   nog een keer omzetten (de selectie neemt zijn pixels uit die tweede omzetting); contrast en zones van de selectie werken daarna.
   Voorbeeld (china 028, belichting +0,9, helderheid 50, contrast 69): −1 stop op de lucht na de kromme geeft een vlak grijs vlak,
   −1 stop ervoor geeft de wolken terug.
@@ -834,17 +837,27 @@ dus mét retouch, burn & dodge en alle correcties, maar zonder lagen. Het bestan
   *Zwarte filmrand rondom*), voor zover die binnen de verlichte opening van de houder past; dat kan per kant minder zijn dan ingesteld, of niets.
   Alleen die strook blijft buiten de indicator, per as apart. Eerder viel daar altijd het ingestelde percentage af, ook als de uitsnede de
   rand niet bevatte: de indicator liet dan een rand van het beeld zonder waarschuwing, ook bij lichten die daar echt wit waren.
-- **Zone 0 is clipping.** In het zonesysteem is zone 0 zwart zonder tekening en zone X wit zonder tekening: wat in zone 0 valt, wordt zwart
-  op de foto en op papier. Voor de computer is zone 0 geen enkele waarde maar een heel bereik (alles onder een halve zone: waarde 0 tot en met 11
-  van 255), en dat hele bereik telt als clipping. Papier clipt veel sneller dan een monitor.
-  - **Beeld**: blauw is alles met alle kanalen op of onder de zwartwaarde, rood alles op of boven de witwaarde. Rechts in de rij staat
-    **Papier: zwart tot [11] · wit vanaf [254]**; de zwartwaarde staat standaard op het eind van zone 0 (11), de tooltip zegt in welke zone het
-    ingestelde ligt. Zet je hem op 1, dan telt alleen zuiver zwart. De waarden worden niet bewaard.
+- **Zone 0 en zone X zijn clipping.** In het zonesysteem is zone 0 zwart zonder tekening en zone X wit zonder tekening: wat in zone 0 valt, wordt
+  zwart op de foto en op papier, wat in zone X valt wit. Voor de computer zijn die zones geen enkele waarde maar een heel bereik (alles binnen een
+  halve zone van het uiteinde: waarde 0 tot en met 11 van 255 voor zwart, 242 tot en met 255 voor wit), en dat hele bereik telt als clipping,
+  aan beide kanten op dezelfde manier. Papier clipt veel sneller dan een monitor.
+  - **Beeld**: blauw is alles met alle kanalen op of onder de zwartwaarde, rood alles met alle kanalen op of boven de witwaarde. Rechts in de
+    rij staat **Papier: zwart tot [11] · wit vanaf [242]**; de zwartwaarde staat standaard op het eind van zone 0 (11), de witwaarde op het begin
+    van zone X (242), de tooltips zeggen in welke zone het ingestelde ligt. Zet je ze op 1 en 254, dan telt alleen zuiver zwart en zuiver wit.
+    De waarden worden niet bewaard.
   - **Conversie**: blauw is wat de conversie op de zwartpunt afknipt (te dun in het negatief) **en alles wat na de conversie in zone 0 valt**,
-    rood wat op de witpunt wordt afgeknipt. De melding dat de conversie meer afknipt dan met de Zwartclip is ingesteld telt alleen wat op de
-    zwartpunt wordt afgeknipt.
-  - Het is een waarschuwing: er wordt niets aan het beeld veranderd. Je maakt soms bewust dingen zwart, en dat blijft kunnen. De hoge
-    waarden (wit) werkten al goed en zijn niet veranderd. De melding "Geen echt zwart in het beeld" blijft over zuiver zwart gaan.
+    rood is wat de conversie op de witpunt afknipt (te dicht in het negatief) **en alles wat na de conversie in zone X valt**. Burn & Dodge
+    haalt de rode markering weg waar je de lichten omlaag brengt, tot buiten zone X. De melding dat de conversie meer afknipt dan met de
+    Witclip of Zwartclip is ingesteld telt alleen wat op het witpunt of zwartpunt wordt afgeknipt, en de gele melding bij papier ("wordt
+    zuiver papierwit") ook: zone X is wel rood in het beeld maar geen zuiver wit.
+  - **Veel rood in de lichten?** Zone X is wit zonder tekening en in het negatief de dichtste plek: daar valt niets meer uit terug te halen.
+    Meestal is het negatief te lang ontwikkeld of te ruim belicht, of had het onderwerp meer contrast dan de film aankan; ook een te donker
+    belichte scan kan het geven. Op een spiegeling of een lichtbron is zone X gewoon normaal. De tooltip van "Hoge lichten (wit)" zegt dit ook.
+    Burn & Dodge (tegenhouden en doordrukken) haalt de rode markering weg waar je de lichten omlaag brengt, maar brengt geen tekening terug
+    in lichten die in het negatief al dichtgelopen waren: de markering verdwijnt dan, de tekening komt niet terug. Het werkt wel bij een vlak,
+    contrastarm negatief waar de tekening nog in zit; dat laat zich in de afdruk oplossen met tegenhouden en doordrukken.
+  - Het is een waarschuwing: er wordt niets aan het beeld veranderd. Je maakt soms bewust dingen zwart of wit, en dat blijft kunnen. De
+    meldingen "Geen echt zwart" en "Geen echt wit in het beeld" blijven over zuiver zwart en zuiver wit gaan.
 - Knipt de conversie meer af dan met Witclip of Zwartclip is ingesteld (de witpunt is gemeten in het midden van het beeld en de randen
   zijn lichter), dan staat er een melding met de tip de Randmarge te verkleinen of de clip omhoog te schuiven.
 
@@ -993,7 +1006,7 @@ conversie, na de tooncurve, de zones en burn & dodge, een **zwartniveau**: schui
 
 - In het blok "Toon en licht" staat de tooncurve met erachter de verdeling van het licht over het omgezette beeld (grijze vlakken; de
   hoogte is de wortel van het aantal pixels, zodat een paar grote pieken de rest niet platdrukken). **Blauw** is alles wat de
-  clipping-indicator (Beeld) als zwart telt, standaard heel zone 0 (waarde 0 tot en met 11), **rood** alles wat als wit telt (standaard vanaf 254);
+  clipping-indicator (Beeld) als zwart telt, standaard heel zone 0 (waarde 0 tot en met 11), **rood** alles wat als wit telt (standaard heel zone X, waarde 242 tot en met 255);
   de grens volgt de waarden "Papier: zwart tot / wit vanaf" onder het beeld. Een balk die boven de grafiek uitsteekt krijgt een witte rand,
   en linksboven staat het aandeel zwart ("zwart 11,5 %") en rechtsboven het aandeel wit. De schaal wordt bepaald door de tonen die niet geclipt
   zijn, zodat de ophoping in zone 0 de rest niet platdrukt. Onder de grafiek staan de zones, op dezelfde as.

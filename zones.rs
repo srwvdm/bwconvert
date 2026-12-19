@@ -18,7 +18,8 @@ pub const COLORS: [[u8; 3]; ZONES] = [
 pub(crate) fn mid_grey() -> f32 { lightcraft_film::color::srgb_encode(0.18) }
 
 /// The highest 8-bit value that still lies in zone 0 (black without detail: below half a zone), and the lowest that lies in
-/// zone X (white without detail). Zone 0 is not one value for the computer but a range, and all of it is clipped.
+/// zone X (white without detail: from nine and a half). Zone 0 and zone X are not one value for the computer but a range, and all
+/// of it is clipped, at the black end and at the white end alike.
 pub fn zone0_max() -> u8 { (0..=255u8).rev().find(|v| zone_of(*v as f32 / 255.0) < 0.5).unwrap_or(0) }
 pub fn zone10_min() -> u8 { (0..=255u8).find(|v| zone_of(*v as f32 / 255.0) >= 9.5).unwrap_or(255) }
 
@@ -192,6 +193,9 @@ pub struct ClipField {
     /// The share of the picture's pixels that is clipped at the white end and at the black end (0..1).
     pub highlights: f32,
     pub shadows: f32,
+    /// For the conversion's field: the share of the picture that is at its white point alone (`highlights` also holds what ends in
+    /// zone X), after burn and dodge. For the picture itself the same as `highlights`.
+    pub point_highlights: f32,
     /// For the conversion's field: the share of the picture the conversion cuts off at its black point alone (`shadows` also holds
     /// what ends in zone 0). For the picture itself the same as `shadows`.
     pub point_shadows: f32,
@@ -211,7 +215,7 @@ pub struct ClipField {
 }
 
 impl ClipField {
-    pub fn empty() -> ClipField { ClipField { w: 0, h: 0, flags: Vec::new(), highlights: 0.0, shadows: 0.0, point_shadows: 0.0, plain_highlights: 0.0, plain_point_shadows: 0.0, dark: Vec::new(), light: Vec::new(), dark_hist: Vec::new(), light_hist: Vec::new(), counted: 0 } }
+    pub fn empty() -> ClipField { ClipField { w: 0, h: 0, flags: Vec::new(), highlights: 0.0, shadows: 0.0, point_highlights: 0.0, point_shadows: 0.0, plain_highlights: 0.0, plain_point_shadows: 0.0, dark: Vec::new(), light: Vec::new(), dark_hist: Vec::new(), light_hist: Vec::new(), counted: 0 } }
 
     /// The flags of cell `i` when every pixel with all channels up to `black` counts as black and every pixel with all channels
     /// from `white` up as white. A field of the conversion has its own flags.
@@ -274,34 +278,37 @@ pub fn clip_field(rgb: &[u8], w: usize, h: usize, max_edge: usize, margin: (f32,
         light_hist[bottom as usize] += 1;
     } }
     let n = counted.max(1) as f32;
-    ClipField { w: fw, h: fh, flags, highlights: hi as f32 / n, shadows: lo as f32 / n, point_shadows: lo as f32 / n, plain_highlights: hi as f32 / n, plain_point_shadows: lo as f32 / n, dark, light, dark_hist, light_hist, counted }
+    ClipField { w: fw, h: fh, flags, highlights: hi as f32 / n, shadows: lo as f32 / n, point_highlights: hi as f32 / n, point_shadows: lo as f32 / n, plain_highlights: hi as f32 / n, plain_point_shadows: lo as f32 / n, dark, light, dark_hist, light_hist, counted }
 }
 
 
 /// The clipping of the conversion itself, from the flags it made per pixel (bit 0 = at its white point, bit 1 = at its black
 /// point, bit 2 = ends in zone 0, black without detail, bit 3 = lifted clear of black by the Zwartclip lift: then bit 1 is no
-/// warning; see `Positive::clip`), at a reduced size, with the same margin as [`clip_field`]. The share cut off at the black point
+/// warning, bit 4 = ends in zone X, white without detail; see `Positive::clip`), at a reduced size, with the same margin as [`clip_field`]. The share cut off at the black point
 /// alone (`point_shadows`) counts bit 1 whatever bit 3 says: it is about the measurement.
 pub fn clip_field_from_flags(flags: &[u8], w: usize, h: usize, max_edge: usize, margin: (f32, f32)) -> ClipField {
     if w == 0 || h == 0 || flags.len() < w * h { return ClipField::empty(); }
     let st = w.max(h).div_ceil(max_edge.max(1)).max(1);
     let (fw, fh) = (w.div_ceil(st), h.div_ceil(st));
     let mut cells = vec![0u8; fw * fh];
-    let (mut hi, mut lo, mut point, mut counted) = (0usize, 0usize, 0usize, 0usize);
+    let (mut hi, mut white_point, mut lo, mut point, mut counted) = (0usize, 0usize, 0usize, 0usize, 0usize);
     let (mx, my) = ((w as f32 * margin.0.clamp(0.0, 0.4)) as usize, (h as f32 * margin.1.clamp(0.0, 0.4)) as usize);
     for y in my..h - my { for x in mx..w - mx {
         counted += 1;
         let f = flags[y * w + x];
-        if f & 1 != 0 { hi += 1; }
+        // white: cut off at the white point or ends in zone X, like black with zone 0
+        let white = f & (1 | 16) != 0;
+        if white { hi += 1; }
+        if f & 1 != 0 { white_point += 1; }
         if f & 2 != 0 { point += 1; }
         // black: cut off at the black point (unless the Zwartclip lift has taken it well clear of black, bit 3) or ends in zone 0
         let black = (f & 2 != 0 && f & 8 == 0) || f & 4 != 0;
         if black { lo += 1; }
         // a cell shows black when something in it is
-        cells[(y / st) * fw + x / st] |= (f & 1) | ((black as u8) << 1);
+        cells[(y / st) * fw + x / st] |= (white as u8) | ((black as u8) << 1);
     } }
     let n = counted.max(1) as f32;
-    ClipField { highlights: hi as f32 / n, shadows: lo as f32 / n, point_shadows: point as f32 / n, plain_highlights: hi as f32 / n, plain_point_shadows: point as f32 / n, w: fw, h: fh, flags: cells, ..ClipField::empty() }
+    ClipField { highlights: hi as f32 / n, point_highlights: white_point as f32 / n, shadows: lo as f32 / n, point_shadows: point as f32 / n, plain_highlights: white_point as f32 / n, plain_point_shadows: point as f32 / n, w: fw, h: fh, flags: cells, ..ClipField::empty() }
 }
 
 
@@ -636,6 +643,18 @@ mod tests {
         let f = clip_field_from_flags(&flags, 4, 1, 4, (0.0, 0.0));
         assert_eq!((f.shadows, f.point_shadows, f.highlights), (0.5, 0.25, 0.25));
         assert_eq!(f.flags, vec![2, 2, 0, 1], "both show as black in the cells");
+    }
+
+    #[test]
+    fn zone_x_is_a_range_and_all_of_it_counts_as_clipped_white() {
+        let bottom = zone10_min();
+        assert!(zone_of(bottom as f32 / 255.0) >= 9.5 && zone_of((bottom - 1) as f32 / 255.0) < 9.5, "zone X begins where nine and a half zones do");
+        assert!(bottom < 254, "more than the two lightest values");
+        // what the conversion ends in zone X (bit 4) is white as well, apart from what it cuts at its white point (bit 0)
+        let flags = [1u8, 16, 0, 2];
+        let f = clip_field_from_flags(&flags, 4, 1, 4, (0.0, 0.0));
+        assert_eq!((f.highlights, f.point_highlights, f.plain_highlights, f.shadows), (0.5, 0.25, 0.25, 0.25));
+        assert_eq!(f.flags, vec![1, 1, 0, 2], "both show as white in the cells");
     }
 
     #[test]
