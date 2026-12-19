@@ -40,6 +40,9 @@ pub const DEFAULT_HARDNESS: f32 = 0.5;
 
 fn default_hardness() -> f32 { DEFAULT_HARDNESS }
 
+/// A selection saved before the light could go before the tone curve, or without a choice, keeps the way it was made: after it.
+fn after_the_curve() -> bool { false }
+
 /// One selection with what is done to it. The lines are in scan pixels, so they stay put when the picture area changes.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -57,7 +60,10 @@ pub struct Region {
     /// Stops of light: positive dodges (lighter), negative burns (darker).
     pub ev: f32,
     /// The light is given to the negative before the tone curve (as under an enlarger) instead of to the finished picture: what
-    /// a bright sky has left in its highlights comes back when it is burnt, instead of turning grey and flat.
+    /// a bright sky has left in its highlights comes back when it is burnt, instead of turning grey and flat. On for a new selection
+    /// (the grain of the film is what tells a negative from a digital photo, and it only comes back this way); a saved selection
+    /// without the choice stays as it was made (`after_the_curve`).
+    #[serde(default = "after_the_curve")]
     pub before_curve: bool,
     /// Contrast of the selection, -100..100: the tones spread (+) or squeeze (-) round the average tone of the selection. A plain
     /// stretch of the finished picture, not a paper: for that see `grade`.
@@ -83,7 +89,7 @@ pub struct Region {
 
 impl Default for Region {
     fn default() -> Self {
-        Self { name: String::new(), on: true, strokes: Vec::new(), cuts: Vec::new(), log: Vec::new(), paint: Vec::new(), ev: 0.0, before_curve: false, contrast: 0.0, grade: None, feather: 25.0, smooth: 25.0, gap: 15.0, invert: false, zones: [0.0; 11], zone_feather: 70.0 }
+        Self { name: String::new(), on: true, strokes: Vec::new(), cuts: Vec::new(), log: Vec::new(), paint: Vec::new(), ev: 0.0, before_curve: true, contrast: 0.0, grade: None, feather: 25.0, smooth: 25.0, gap: 15.0, invert: false, zones: [0.0; 11], zone_feather: 70.0 }
     }
 }
 
@@ -854,6 +860,21 @@ mod tests {
         assert_eq!((p.opacity, p.hardness), (1.0, DEFAULT_HARDNESS));
         let kept = serde_json::to_string(&Paint { add: false, r: 5.0, pts: vec![[1.0, 2.0]], at: 3, opacity: 0.25, hardness: 0.75 }).unwrap();
         assert_eq!(serde_json::from_str::<Paint>(&kept).unwrap(), Paint { add: false, r: 5.0, pts: vec![[1.0, 2.0]], at: 3, opacity: 0.25, hardness: 0.75 });
+    }
+
+    #[test]
+    fn a_new_selection_gives_its_light_before_the_tone_curve_and_a_saved_one_keeps_what_it_had() {
+        // the grain of the film only comes back in the highlights when the light goes to the negative: on for a new selection
+        assert!(Region::default().before_curve);
+        // a selection saved without the choice (from before it existed) was made after the curve and stays that way
+        let old: Region = serde_json::from_str(r#"{"name":"oud","ev":-1.0}"#).expect("an old selection");
+        assert!(!old.before_curve, "no choice saved: as it was made");
+        assert_eq!(old.ev, -1.0);
+        // a saved choice is kept, either way
+        for choice in [false, true] {
+            let kept = serde_json::to_string(&Region { before_curve: choice, ev: -0.5, ..Region::default() }).unwrap();
+            assert_eq!(serde_json::from_str::<Region>(&kept).unwrap().before_curve, choice);
+        }
     }
 
     #[test]

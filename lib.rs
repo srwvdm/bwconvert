@@ -1706,7 +1706,7 @@ pub fn auto_border(framed: bool) -> f32 { if framed { 10.0 } else { 2.0 } }
 /// `step` is the number of cut-out pixels per picture pixel (1 at full resolution).
 /// `clip` (previews only): per pixel bit 0 = the conversion clips it at its white point, bit 1 = at its black point, bit 2 = the
 /// result ends in zone 0 (black without detail), bit 3 = the Zwartclip lift took it well clear of black (bit 1 is then no warning,
-/// though the measurement still counts it). Witclip above 0 leaves nothing at the white point: its marks are made after the
+/// though the measurement still counts it), bit 4 = the result ends in zone X (white without detail). Witclip above 0 leaves nothing at the white point: its marks are made after the
 /// shoulder. Burn and dodge is taken into account: a mark is gone where it has burnt a highlight down or dodged a shadow up (see
 /// `rework_clip_marks`); it never adds one. `clip_plain` holds the marks as they were
 /// before burn and dodge, and is empty when there are none to rework (then it is the same as `clip`).
@@ -2070,18 +2070,21 @@ const CLIP_RELEASE: f32 = 0.02;
 /// The clipping marks of the conversion (bits as in `Positive::clip`) after burn and dodge: `before` and `after` are the picture
 /// on either side of it. Burn and dodge only takes marks away, it never adds any (the marks say what the conversion cut off; what a
 /// burn makes black shows in the picture itself, see the Beeld indicator). A highlight cut off at white goes when the lightest
-/// channel of the pixel is burnt down, a shadow cut off at black when its darkest channel is dodged up, and "ends in zone 0" when
-/// the pixel was in zone 0 and has left it. Pixels that burn and dodge did not touch keep their marks.
+/// channel of the pixel is burnt down, a shadow cut off at black when its darkest channel is dodged up, "ends in zone 0" when
+/// the pixel was in zone 0 and has left it, and "ends in zone X" when the pixel was in zone X and has left it. Pixels that burn and
+/// dodge did not touch keep their marks.
 fn rework_clip_marks(flags: &mut [u8], before: &[[u16; 3]], after: &[[u16; 3]]) {
-    let (step, zone0_top) = (CLIP_RELEASE * 65535.0, zones::zone0_max());
+    let (step, zone0_top, zone10_bottom) = (CLIP_RELEASE * 65535.0, zones::zone0_max(), zones::zone10_min());
     let top = |p: &[u16; 3]| p[0].max(p[1]).max(p[2]) as f32;
     let bottom = |p: &[u16; 3]| p[0].min(p[1]).min(p[2]) as f32;
     let in_zone0 = |p: &[u16; 3]| p.iter().all(|v| (*v >> 8) as u8 <= zone0_top);
+    let in_zone10 = |p: &[u16; 3]| p.iter().all(|v| (*v >> 8) as u8 >= zone10_bottom);
     for ((f, b), a) in flags.iter_mut().zip(before).zip(after) {
         if *f == 0 { continue; }
         if top(a) - top(b) <= -step { *f &= !1; }
         if bottom(a) - bottom(b) >= step { *f &= !2; }
         if *f & 4 != 0 && in_zone0(b) && !in_zone0(a) { *f &= !4; }
+        if *f & 16 != 0 && in_zone10(b) && !in_zone10(a) { *f &= !16; }
     }
 }
 
@@ -2155,7 +2158,7 @@ fn render_round(cut: &Cutout, s: &Settings, long_edge: Option<usize>, measured: 
         let mut clip_chunks = if quick { conv_clip.chunks_mut(rows * ow).map(Some).collect::<Vec<_>>() } else { Vec::new() }.into_iter();
         for (ci, chunk) in out.chunks_mut(rows * ow).enumerate() {
             let (conv, tables, zone_lut_ref, an, shoulder, lift) = (&conv, &*tables, zone_lut.as_deref(), &analysis, shoulder.as_ref(), lift_ref);
-            let zone0_top = zones::zone0_max();
+            let (zone0_top, zone10_bottom) = (zones::zone0_max(), zones::zone10_min());
             let printed = printed.as_ref();
             let mut clip_chunk: Option<&mut [u8]> = clip_chunks.next().flatten();
             sc.spawn(move || for (i, o) in chunk.iter_mut().enumerate() {
@@ -2196,6 +2199,8 @@ fn render_round(cut: &Cutout, s: &Settings, long_edge: Option<usize>, measured: 
                 // what ends in zone 0 (every channel of the 8-bit result up to the top of zone 0) is black without detail: clipped, too
                 if let Some(cc) = clip_chunk.as_deref_mut() {
                     if o.iter().all(|v| (*v >> 8) as u8 <= zone0_top) { f |= 4; }
+                    // and what ends in zone X (every channel from the bottom of zone X) is white without detail: clipped, too
+                    if o.iter().all(|v| (*v >> 8) as u8 >= zone10_bottom) { f |= 16; }
                     cc[i] = f;
                 }
             });
@@ -3013,6 +3018,26 @@ mod tiff_tests {
         let mut lighter_highlight = vec![1u8];
         rework_clip_marks(&mut lighter_highlight, &[[60000; 3]], &[[65535; 3]]);
         assert_eq!(lighter_highlight[0], 1);
+    }
+
+    #[test]
+    fn burn_takes_the_zone_x_mark_off_what_it_burns_out_of_zone_x() {
+        let bottom = zones::zone10_min() as u16;
+        let grey = |v: u16| [v << 8; 3];
+        let (deep, edge, out) = (grey(bottom + 6), grey(bottom + 3), grey(bottom - 20));
+        // in zone X and burnt out of it / burnt down but still in it / not touched / cut off at white and burnt down but still in zone X
+        let before = [deep, deep, deep, [65535u16; 3]];
+        let after = [out, edge, deep, edge];
+        let mut flags = vec![16u8, 16, 16, 1 | 16];
+        rework_clip_marks(&mut flags, &before, &after);
+        assert_eq!(flags[0], 0, "burnt out of zone X: the mark goes");
+        assert_eq!(flags[1], 16, "burnt down a little but still in zone X: the mark stays");
+        assert_eq!(flags[2], 16, "not touched: it keeps its mark");
+        assert_eq!(flags[3], 16, "the cut-off at the white point goes, what still ends in zone X stays");
+        // a dodge never puts a mark on
+        let mut lighter = vec![0u8];
+        rework_clip_marks(&mut lighter, &[grey(bottom - 20)], &[grey(bottom + 6)]);
+        assert_eq!(lighter[0], 0);
     }
 
     #[test]
