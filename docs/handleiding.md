@@ -935,8 +935,15 @@ zodat je meteen weet of je opnieuw moet scherpstellen en scannen.
   zegt het venster niets. Is het beeld zelf zacht en de rand dus breed, dan klopt de waarschuwing niet: kijk op 100 %.
 - De meting geeft een breedte in scanpixels. Door de bemonstering komt een zeer scherpe scan niet onder ongeveer 1,3 pixels; de maat kan dus niet zeggen of
   16-shot pixel-shift (halve pixels) iets toevoegt, alleen of de scherpstelling klopt.
+- Je ziet de uitkomst op elk tabblad van het venster behalve *Film* en *Instellingen*: in de zwarte balk onder het beeld, vóór de zones, staat bijvoorbeeld
+  "Scherpte 1,8 / 1,6 px: scherp" (groen; geel bij twijfel, rood bij onscherp), met erachter de melding over het beeld (kader, kanteling, lens). Houd de muis
+  erboven voor de uitleg en het advies. In het tabblad *Conversie*, in het blok *Voor de conversie (meting)*, staat de volledige tekst. In de strook met foto's
+  onderin staat onder een negatief dat niet (zeker) scherp is *onscherp* of *scherpte?*, zodat je in één blik ziet welke je opnieuw moet scannen.
+- De scherpte is een eigenschap van de scan en wordt daarom bewaard, in `negconvert-scherpte.json` in de map met de negatieven. De volgende keer dat je de map
+  opent staat ze er meteen, ook bij negatieven die je nog niet hebt bekeken. Ze geldt zolang het bestand hetzelfde is (dezelfde grootte en tijd van laatste
+  wijziging): scan je opnieuw onder dezelfde naam, dan wordt ze opnieuw gemeten, en ook als de uitsnede verandert.
 - Het is een meting van deze scan, en niet van de korrel: de korrel meten op een natuurlijk beeld blijkt te veel te zwalken (dichtheid, ruis en lichtval spelen
-  mee), de randen niet. De berekening staat in `focus.rs` (9 tests, met kunstmatige randen van bekende onscherpte, ook een beeld met een scherpe en een zachte helft).
+  mee), de randen niet. De berekening staat in `focus.rs` (12 tests, met kunstmatige randen van bekende onscherpte, ook een beeld met een scherpe en een zachte helft).
 
 ## Salgado
 

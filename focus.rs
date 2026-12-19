@@ -10,11 +10,13 @@
 //! A picture has depth: a sharp subject before a soft background is soft in most blocks, whatever the focus of the scan. So the sharpest fifth
 //! of the blocks is looked at too: when the scan is in focus, some part of the picture is as sharp as a scan gets; when it is not, no part is.
 //!
-//! Measured on 247 negatives of the author's own scans (a 61 megapixel pixel-shift camera at about 0.4x for 6x4.5 to 6x9 and about 0.9x for 135,
+//! Measured on 247 negatives of the author's own scans (a 61 megapixel pixel-shift camera at about 0.4x to 0.55x for 6x4.5 to 6x9,
 //! f/5.6 and f/8): in scans in focus the middle of the blocks is 1.3 to 2.0 pixels wide and the sharpest fifth 1.0 to 1.8; a whole film out of
 //! focus (16 negatives) gave 2.8 to 3.4 and 1.5 to 2.8. A picture without a sharp edge
 //! (a plain sky, fog, a blur on purpose) can not be judged; the check then says nothing.
 use crate::{Cutout, Scan, Settings};
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
 
 /// The blocks the picture is cut into, in pixels along a side.
 const BLOCK: usize = 256;
@@ -51,7 +53,7 @@ pub const SOFT: f32 = 2.8;
 pub const SOFT_SPOTS: f32 = 2.0;
 
 /// What the check found.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct FocusCheck {
     /// The width of the sharpest edges of the picture, in scan pixels: the middle of all the blocks.
     pub width: f32,
@@ -83,6 +85,13 @@ impl FocusCheck {
         crate::trf!("Scherpte: de randen zijn {width} pixels breed over het beeld en {sharpest} op de scherpste plekken (gemeten op {blocks} plekken)", "Sharpness: the edges are {width} pixels wide over the picture and {sharpest} in its sharpest places (measured in {blocks} places)")
     }
 
+    /// The shortest form, for the bar under the picture: `Scherpte 1,9 / 1,6 px: scherp` (the middle of the blocks, the sharpest fifth).
+    pub fn short(&self) -> String {
+        let (w, sharpest) = (crate::decimals(format!("{:.1}", self.width)), crate::decimals(format!("{:.1}", self.sharpest)));
+        let word = match self.verdict() { Verdict::Sharp => crate::tr!("scherp", "in focus"), Verdict::Doubtful => crate::tr!("twijfel", "doubtful"), Verdict::Soft => crate::tr!("onscherp", "out of focus") };
+        crate::trf!("Scherpte {w} / {sharpest} px: {word}", "Sharpness {w} / {sharpest} px: {word}")
+    }
+
     /// What to do about it, in a sentence.
     pub fn advice(&self) -> String {
         match self.verdict() {
@@ -97,6 +106,39 @@ impl FocusCheck {
             ).to_string(),
         }
     }
+}
+
+/// Where the measurements of a folder of negatives are kept: one small file next to the negatives and their settings. The sharpness is a property
+/// of the scan, so it is measured once and then shown wherever the window needs it, also the next time the folder is opened.
+pub fn kept_file(dir: &Path) -> PathBuf { dir.join("negconvert-scherpte.json") }
+
+/// A measurement with the scan it was made of: when the file is another one (a rescan under the same name) the measurement is no longer true.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Kept { check: FocusCheck, bytes: u64, modified: u64 }
+
+/// The size and the time of the last change (in seconds) of a file.
+fn stamp(path: &Path) -> Option<(u64, u64)> {
+    let m = std::fs::metadata(path).ok()?;
+    Some((m.len(), m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs()))
+}
+
+/// The kept measurements of a folder, by file name: only of scans that are still the file that was measured (the same size and time of last change).
+pub fn load_kept(dir: &Path) -> HashMap<String, FocusCheck> {
+    let Some(file) = std::fs::read(kept_file(dir)).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()) else { return HashMap::new() };
+    let all: HashMap<String, Kept> = file.get("scans").cloned().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+    all.into_iter().filter(|(name, k)| stamp(&dir.join(name)) == Some((k.bytes, k.modified))).map(|(name, k)| (name, k.check)).collect()
+}
+
+/// Keeps the measurements of a folder, safely (a new file is written and then moved over the old one). Nothing is written for a folder without any.
+pub fn save_kept(dir: &Path, all: &HashMap<String, FocusCheck>) -> Result<(), String> {
+    #[derive(serde::Serialize)]
+    struct File<'a> { versie: u32, scans: BTreeMap<&'a String, Kept> }
+    let scans: BTreeMap<&String, Kept> = all.iter().filter_map(|(n, c)| stamp(&dir.join(n)).map(|(bytes, modified)| (n, Kept { check: *c, bytes, modified }))).collect();
+    let target = kept_file(dir);
+    if scans.is_empty() && !target.exists() { return Ok(()); }
+    let json = serde_json::to_vec_pretty(&File { versie: 1, scans }).map_err(|e| crate::trf!("scherpte opslaan mislukt: {e}", "saving the sharpness failed: {e}"))?;
+    let tmp = dir.join("negconvert-scherpte.json.tmp");
+    std::fs::write(&tmp, json).and_then(|_| std::fs::rename(&tmp, &target)).map_err(|e| crate::trf!("scherpte opslaan mislukt: {e}", "saving the sharpness failed: {e}"))
 }
 
 /// Checks the sharpness of a scan, with the cut-out made of it (the film base in it, and where the picture lies). `None` when the picture has
@@ -262,6 +304,50 @@ mod tests {
     #[test]
     fn too_small_a_picture_is_not_measured() {
         assert_eq!(measure(&bars(300, 300, 0.6, 0.004), 300, 300, (0, 299, 0, 299), 1.0), None);
+    }
+
+    #[test]
+    fn the_short_form_names_both_widths_and_the_verdict() {
+        let c = FocusCheck { width: 1.9, sharpest: 1.6, blocks: 48 };
+        let t = c.short();
+        assert!(t.contains("1,9") || t.contains("1.9"), "{t}");
+        assert!(t.contains("1,6") || t.contains("1.6"), "{t}");
+        assert!(t.contains("scherp") || t.contains("in focus"), "{t}");
+        assert!(FocusCheck { width: 3.0, sharpest: 2.5, blocks: 50 }.short().contains("onscherp") || crate::english());
+    }
+
+    #[test]
+    fn the_measurements_are_kept_with_the_scan_they_were_made_of() {
+        let dir = std::env::temp_dir().join(format!("negconvert-scherpte-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        std::fs::write(dir.join("a.dng"), b"scan a").expect("a");
+        std::fs::write(dir.join("b.dng"), b"scan b").expect("b");
+        assert!(load_kept(&dir).is_empty(), "nothing kept yet");
+        let (ca, cb) = (FocusCheck { width: 1.9, sharpest: 1.6, blocks: 48 }, FocusCheck { width: 3.0, sharpest: 2.5, blocks: 20 });
+        let mut all = HashMap::new();
+        all.insert("a.dng".to_string(), ca);
+        all.insert("b.dng".to_string(), cb);
+        all.insert("weg.dng".to_string(), ca); // a scan that is not there is not kept
+        save_kept(&dir, &all).expect("save");
+        let back = load_kept(&dir);
+        assert_eq!(back.len(), 2, "{back:?}");
+        assert_eq!(back.get("a.dng"), Some(&ca));
+        assert_eq!(back.get("b.dng"), Some(&cb));
+        // b is scanned again under the same name: its measurement is no longer true
+        std::fs::write(dir.join("b.dng"), b"another scan of b, longer").expect("b again");
+        let back = load_kept(&dir);
+        assert_eq!(back.len(), 1, "{back:?}");
+        assert_eq!(back.get("a.dng"), Some(&ca));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn nothing_is_written_for_a_folder_without_measurements() {
+        let dir = std::env::temp_dir().join(format!("negconvert-scherpte-leeg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        save_kept(&dir, &HashMap::new()).expect("save");
+        assert!(!kept_file(&dir).exists());
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
