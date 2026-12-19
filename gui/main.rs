@@ -9,6 +9,19 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::Arc;
 
 const PREVIEW_EDGE: usize = 3000;
+/// The long edge of the quick preview shown while a tone slider is dragged: a fraction of the work of the full one, so that the
+/// picture follows the slider; the full one is asked for when the slider is let go.
+const DRAFT_EDGE: usize = 1200;
+/// A slider that changes the tone of the picture was being dragged in this frame (read, and cleared, at the end of the frame).
+static SLIDER_HELD: AtomicBool = AtomicBool::new(false);
+/// The sliders being drawn are about detail (haze, texture, clarity, sharpening): a reduced picture shows them wrongly, so they get no
+/// quick preview.
+static FINE_SECTION: AtomicBool = AtomicBool::new(false);
+/// A slider about detail was being dragged in this frame (read, and cleared, at the end of the frame): with the loupe on, the loupe follows it
+/// and the whole picture waits until it is let go.
+static FINE_HELD: AtomicBool = AtomicBool::new(false);
+/// The size of the loupe in pixels: a piece of the picture at full size (one pixel of the scan is one pixel of the screen).
+const LOUPE_SIZE: (usize, usize) = (480, 320);
 const OVERVIEW_EDGE: usize = 1700;
 const HANDLE_PX: f32 = 12.0;
 const ACCENT: egui::Color32 = egui::Color32::from_rgb(240, 170, 30);
@@ -119,11 +132,15 @@ fn open_help(english: bool, page: &str) -> Result<PathBuf, String> {
 }
 
 /// Work for the preview thread: the converted result, or the whole scan to draw the picture area on.
-struct PreviewJob { seq: u64, path: PathBuf, settings: Settings, view: View, suggest: Option<f32>, slim: bool, quiet: bool, pick: Option<(f32, f32, f32, f32)>, sky: bool, /** A place of a digital photo (scan pixels) to measure the white balance on. */ white: Option<(f32, f32)> }
+struct PreviewJob { seq: u64, path: PathBuf, settings: Settings, view: View, suggest: Option<f32>, slim: bool, quiet: bool, pick: Option<(f32, f32, f32, f32)>, sky: bool, /** A place of a digital photo (scan pixels) to measure the white balance on. */ white: Option<(f32, f32)>, /** A place of a digital photo (scan pixels) where a colour is picked up to drag. */ colour: Option<(f32, f32)>, /** A quick look at DRAFT_EDGE, while a slider is dragged. */ fast: bool, /** A piece at full size to make as well (the loupe). */ loupe: Option<LoupeAsk>, /** Only that piece: nothing else is made or answered. */ loupe_only: bool }
+
+/// The piece of the picture the loupe shows: its middle in the cut-out, its size, and the grade's middle of the whole picture; `seq` numbers the questions.
+#[derive(Clone, Copy)]
+struct LoupeAsk { at: (f32, f32), size: (usize, usize), middle: Option<f32>, seq: u64 }
 
 /// What the window tells about a scan next to the picture: how well it was exposed, and what straightening the trapezium would do to its film frame.
 #[derive(Clone, Copy, Default)]
-struct Checks { scan: Option<negconvert::ScanCheck>, keystone: Option<negconvert::framecheck::KeystoneCheck>, fit: Option<negconvert::fieldfit::FieldFit>, /** The white balance a digital photo was taken with. */ as_shot: Option<(f32, f32)> }
+struct Checks { scan: Option<negconvert::ScanCheck>, /** Whether the scan is in focus. */ focus: Option<negconvert::focus::FocusCheck>, keystone: Option<negconvert::framecheck::KeystoneCheck>, fit: Option<negconvert::fieldfit::FieldFit>, /** The white balance a digital photo was taken with. */ as_shot: Option<(f32, f32)> }
 
 /// What a result preview was made from: needed to turn a click on it into a place on the cut-out and the scan.
 #[derive(Clone, Copy)]
@@ -136,6 +153,8 @@ enum Out {
     Sky(Option<(Vec<Vec<[f32; 2]>>, Vec<Vec<[f32; 2]>>, f32)>),
     /// The film base measured at the place picked on the scan.
     Base([f32; 3]),
+    /// Which colours a photo has where it was picked up to drag.
+    Colour(Result<[f32; 8], String>),
     /// The white balance measured at the place picked on a digital photo (temperature and tint), or why it could not be.
     White(Result<(f32, f32), String>),
     Scan { w: usize, h: usize, step: usize, rgb: Vec<u8>, geom: Option<Crop>, scan: (usize, usize), frame: u64, /** Why no frame was found, when it was not. */ problem: Option<String> },
@@ -148,6 +167,8 @@ enum Msg {
     Flat(Result<String, String>),
     /// `draft`: a first look, shown while the dust and hair repair of the same request is still going on.
     Preview { seq: u64, result: Result<Out, String>, draft: bool, path: PathBuf },
+    /// The loupe's piece (`seq` is that of the question).
+    Loupe { seq: u64, path: PathBuf, result: Result<negconvert::Loupe, String> },
     Thumb(PathBuf, usize, usize, Vec<u8>, bool),
     Progress { done: usize, name: String, error: Option<String> },
     Finished,
@@ -395,6 +416,9 @@ struct App {
     pick_base: bool,
     /// Digital: the next click on the picture measures the white balance there.
     pick_white: bool,
+    /// Dragging in the photo makes the colour under the mouse lighter or darker.
+    pick_colour: bool,
+    colour_drag: Option<ColourDrag>,
     /// The contact sheet: what it is to look like, how far it is while it is being made, and the last one that was made.
     sheet: negconvert::contactvel::SheetOptions,
     sheet_progress: Option<(usize, usize)>,
@@ -452,6 +476,8 @@ struct App {
     grip: Option<Grip>,
     busy: bool,
     seq: u64,
+    /// What is on the screen is a quick preview (made while a slider was dragged): the full one is asked for when it is let go.
+    fast_pending: bool,
     overwrite: bool,
     status: String,
     frames: u64,
@@ -460,6 +486,20 @@ struct App {
     last_change: std::time::Instant,
     asked_at: std::time::Instant,
     bench_n: u32,
+    simdrag_n: u32,
+    /// The loupe: on or off, where it looks (in the cut-out), what it last showed (texture, size, middle as used), and the number of the last question and answer.
+    loupe_on: bool,
+    loupe_at: Option<(f32, f32)>,
+    loupe_tex: Option<(egui::TextureHandle, [usize; 2], (f32, f32))>,
+    loupe_seq: u64,
+    loupe_shown: u64,
+    /// Where the loupe's panel was put by hand (from the top left of the picture area); None = in the corner the frame leaves free.
+    loupe_panel: Option<egui::Vec2>,
+    /// Where the loupe's panel was drawn last (for the test aid).
+    loupe_panel_at: Option<egui::Rect>,
+    /// The loupe followed a slider and the whole picture still has to be made.
+    loupe_pending: bool,
+    simdrag_moved: bool,
     sim_n: u32,
     sim_at: Option<std::time::Instant>,
     bench_next_at: Option<std::time::Instant>,
@@ -475,13 +515,28 @@ fn preview_thread(rx: Receiver<PreviewJob>, tx: Sender<Msg>, ctx: egui::Context,
     let mut scan: Option<(PathBuf, LensKey, negconvert::Scan)> = None;
     let mut cache: Option<Cached> = None;
     while let Ok(mut job) = rx.recv() {
-        while let Ok(newer) = rx.try_recv() { job = newer; } // only the latest request matters
+        // only the latest request matters; a question for the loupe alone does not take a waiting preview's place, it joins it
+        while let Ok(newer) = rx.try_recv() { if newer.loupe_only && !job.loupe_only { job.loupe = newer.loupe; } else { job = newer; } }
+        if job.loupe_only { send_loupe(&cache, &job, &tx, &ctx); continue; }
         let result = work(&job, &mut scan, &mut cache, &ahead, &mut |out| { let _ = tx.send(Msg::Preview { seq: job.seq, result: out, draft: true, path: job.path.clone() }); ctx.request_repaint(); });
         dlog(&format!("klaar #{} plekjes {} snede {} ({})", job.seq, job.settings.spots.len(), match CUT_KIND.load(std::sync::atomic::Ordering::Relaxed) { 0 => "hergebruikt", 1 => "alleen nieuwe plekjes", 3 => "plekjes opnieuw op de schone uitsnede", _ => "opnieuw gemaakt" }, if result.is_ok() { "ok" } else { "fout" }));
         if std::env::var("NEGDEBUG_CLICKS").is_ok() { eprintln!("[worker] klaar seq {} met {} plekjes (suggest {:?})", job.seq, job.settings.spots.len(), job.suggest.is_some()); }
         let _ = tx.send(Msg::Preview { seq: job.seq, result, draft: false, path: job.path.clone() });
         ctx.request_repaint();
+        send_loupe(&cache, &job, &tx, &ctx);
     }
+}
+
+/// The loupe's piece, from the cut-out the preview thread holds (when it holds one for this negative's settings).
+fn send_loupe(cache: &Option<Cached>, job: &PreviewJob, tx: &Sender<Msg>, ctx: &egui::Context) {
+    let Some(l) = job.loupe else { return };
+    let Some(c) = cache.as_ref().filter(|c| c.path == job.path && same_clean(&c.settings, &job.settings)) else { return };
+    let s = &job.settings;
+    let Some((key, measured)) = c.measured else { return };
+    if key != (s.border, s.white_clip, s.black_clip, s.film_base, s.fixed_ends) { return; }
+    let result = negconvert::render_loupe(&c.cut, &job.settings, &measured, l.middle, l.at, l.size);
+    let _ = tx.send(Msg::Loupe { seq: l.seq, path: job.path.clone(), result });
+    ctx.request_repaint();
 }
 
 /// The lens settings a loaded scan depends on (the scanning lens' corrections are made on the whole scan).
@@ -538,6 +593,9 @@ fn prefetch_thread(rx: Receiver<(PathBuf, Settings)>, p: Prefetch) {
 /// spots of `settings` on it: moving a spot or taking one away then costs a copy and the spots, not the whole repair again.
 struct Cached { path: PathBuf, settings: Settings, clean: negconvert::Cutout<'static>, cut: negconvert::Cutout<'static>, check: Checks, measured: Option<((Option<f32>, f32, f32, Option<[f32; 3]>, bool), Measured)> }
 
+/// A drag on a colour in the photo: the colour sliders as they were, which colours are under the mouse (once measured) and how far it went.
+struct ColourDrag { before: [f32; 8], colours: Option<[f32; 8]>, by: f32 }
+
 /// "Strip of two: right-hand negative" holds for the whole film: every negative of the folder gets it. Nothing else of their
 /// settings changes, so frames drawn by hand stay.
 fn set_right_for_film(settings: &mut std::collections::HashMap<PathBuf, Settings>, files: &[PathBuf], right: bool) {
@@ -545,7 +603,7 @@ fn set_right_for_film(settings: &mut std::collections::HashMap<PathBuf, Settings
 }
 
 /// Two settings give the same clean cut-out when nothing that shapes the picture area or the automatic repairs differs.
-fn same_clean(a: &Settings, b: &Settings) -> bool { a.digital == b.digital && (!a.digital || (a.develop, a.wb_mode, a.wb_kelvin, a.wb_tint, a.grey_from, a.filter) == (b.develop, b.wb_mode, b.wb_kelvin, b.wb_tint, b.grey_from, b.filter)) && a.mono == b.mono && (!a.mono || a.film_base == b.film_base) && a.right == b.right && a.crop == b.crop && a.dust == b.dust && a.hair == b.hair && a.edge == b.edge && a.format_ratio == b.format_ratio }
+fn same_clean(a: &Settings, b: &Settings) -> bool { a.digital == b.digital && (!a.digital || (a.develop, a.wb_mode, a.wb_kelvin, a.wb_tint, a.grey_from, a.filter_hue, a.filter_strength, a.filter_light, a.mix) == (b.develop, b.wb_mode, b.wb_kelvin, b.wb_tint, b.grey_from, b.filter_hue, b.filter_strength, b.filter_light, b.mix)) && a.mono == b.mono && (!a.mono || a.film_base == b.film_base) && a.right == b.right && a.crop == b.crop && a.dust == b.dust && a.hair == b.hair && a.edge == b.edge && a.format_ratio == b.format_ratio }
 
 /// A quick first picture of a scan just read: the scan made several times smaller, cut out and converted with the
 /// settings (without the lens correction, the repairs and the burn & dodge), shown at once. Its geometry is given in scan
@@ -559,7 +617,7 @@ fn quick_look(scan: &negconvert::Scan, s: &Settings, early: &mut dyn FnMut(Resul
     d.crop = d.crop.map(|c| Crop { cx: c.cx / fl, cy: c.cy / fl, cw: c.cw / fl, ch: c.ch / fl, theta: c.theta });
     let Ok(cut) = cutout(&small, &d) else { return };
     let Ok(m) = measure_cut(&cut, &d) else { return };
-    let mut out = result_out(&cut, &d, m, Checks::default());
+    let mut out = result_out(&cut, &d, m, Checks::default(), PREVIEW_EDGE);
     if let Ok(Out::Result { info, note, .. }) = &mut out {
         info.st *= f;
         info.cw *= f;
@@ -604,6 +662,7 @@ fn work(job: &PreviewJob, scan: &mut Option<(PathBuf, LensKey, negconvert::Scan)
         return negconvert::sample_film_base_area(sc, xa, ya, xb, yb).map(Out::Base).ok_or_else(|| tr!("daar is geen scan (kies binnen het beeld)", "there is no scan there (pick inside the picture)").to_string());
     }
     if let Some((x, y)) = job.white { return Ok(Out::White(negconvert::digitaal::measure_white(sc, x, y))); }
+    if let Some((x, y)) = job.colour { return Ok(Out::Colour(negconvert::digitaal::colours_at(sc, s, x, y))); }
     if job.sky {
         // the sky is looked for on a cut-out of its own (as it lies in the scan), and handed back in scan pixels
         let cut = cutout(sc, s)?;
@@ -654,14 +713,14 @@ fn work(job: &PreviewJob, scan: &mut Option<(PathBuf, LensKey, negconvert::Scan)
         let clean = negconvert::cutout_early(sc, &bare, &mut |c| {
             if !want_draft { return; }
             if let Ok(m) = measure_cut(c, s) {
-                let mut out = result_out(c, s, m, Checks::default());
+                let mut out = result_out(c, s, m, Checks::default(), PREVIEW_EDGE);
                 if let Ok(Out::Result { note, .. }) = &mut out { *note += tr!("; stof en haren worden nog verwijderd...", "; dust and hairs are still being removed..."); }
                 early(out);
             }
         })?.into_owned();
         let mut cut = clean.clone();
         add_spots(&mut cut, &s.spots);
-        let check = if s.digital { Checks { as_shot: negconvert::digitaal::as_shot(sc), ..Checks::default() } } else { Checks { scan: negconvert::scancheck::check(sc, &clean, s), keystone: negconvert::framecheck::check(&clean, (sc.w, sc.h), s, sc.keystone.is_some()), fit: sc.flat_fit, as_shot: None } };
+        let check = if s.digital { Checks { as_shot: negconvert::digitaal::as_shot(sc), ..Checks::default() } } else { Checks { scan: negconvert::scancheck::check(sc, &clean, s), focus: negconvert::focus::check(sc, &clean, s), keystone: negconvert::framecheck::check(&clean, (sc.w, sc.h), s, sc.keystone.is_some()), fit: sc.flat_fit, as_shot: None } };
         *cache = Some(Cached { path: job.path.clone(), settings: s.clone(), clean, cut, measured: None, check });
         CUT_KIND.store(2, std::sync::atomic::Ordering::Relaxed);
     }
@@ -672,26 +731,37 @@ fn work(job: &PreviewJob, scan: &mut Option<(PathBuf, LensKey, negconvert::Scan)
     if cached.measured.map(|(k, _)| k) != Some(key) { cached.measured = Some((key, measure_cut(&cached.cut, s)?)); }
     let (cut, measured) = (&cached.cut, cached.measured.map(|(_, m)| m));
     let Some(measured) = measured else { return Err(tr!("geen meting", "no measurement").into()) };
-    result_out(cut, s, measured, cached.check)
+    let mut out = result_out(cut, s, measured, cached.check, if job.fast { DRAFT_EDGE } else { PREVIEW_EDGE });
+    if job.fast { if let Ok(Out::Result { note, .. }) = &mut out { *note += tr!("; snel voorbeeld, het volle komt als je loslaat", "; quick preview, the full one comes when you let go"); } }
+    out
 }
 
 /// The converted preview of a cut-out, with what the window shows next to it (zones, clipping, the light's spread).
-fn result_out(cut: &negconvert::Cutout, s: &Settings, measured: Measured, check: Checks) -> Result<Out, String> {
+fn result_out(cut: &negconvert::Cutout, s: &Settings, measured: Measured, check: Checks, edge: usize) -> Result<Out, String> {
     // the preview uses the film tool's lookup tables: several times faster, differences far below what shows
-    let pos = render_with(cut, s, Some(PREVIEW_EDGE), &measured, true)?;
+    let pos = render_with(cut, s, Some(edge), &measured, true)?;
     let overlays = if s.dodge.is_empty() { Vec::new() } else { negconvert::mask_overlays(cut, s, pos.w, pos.h, pos.step) };
     let rgb: Vec<u8> = if pos.gray { pos.px.iter().flat_map(|p| { let v = (p[0] >> 8) as u8; [v, v, v] }).collect() } else { pos.px.iter().flat_map(|p| [(p[0] >> 8) as u8, (p[1] >> 8) as u8, (p[2] >> 8) as u8]).collect() };
-    let zones = zone_field(&rgb, pos.w, pos.h, 768);
     // the black film edge that is part of the cut-out is not clipping in the picture: just what the cut-out really holds of it
     // (the growing stops at the holder's opening, so on a side it may be less than the setting, or nothing)
     let margin = cut.film_edge_for(s.rot);
-    let clip = clip_field(&rgb, pos.w, pos.h, 1536, margin);
-    let mut conv_clip = clip_field_from_flags(&pos.clip, pos.w, pos.h, 1536, margin);
+    // the four measurements of the finished picture do not depend on one another: they run side by side, each on a core of its own (on one
+    // core they took 60, 60, 40 and 30 ms of every preview, one after the other)
+    let (zones, clip, mut conv_clip, hist) = std::thread::scope(|sc| {
+        let zones = sc.spawn(|| zone_field(&rgb, pos.w, pos.h, 768));
+        let clip = sc.spawn(|| clip_field(&rgb, pos.w, pos.h, 1536, margin));
+        let conv_clip = sc.spawn(|| clip_field_from_flags(&pos.clip, pos.w, pos.h, 1536, margin));
+        // how the light is spread over the picture: 256 steps of its lightness (a grey picture has it in every channel: no sum needed)
+        let hist = sc.spawn(|| {
+            let mut hist = vec![0u32; 256];
+            if pos.gray { for p in rgb.chunks_exact(3) { hist[p[0] as usize] += 1; } }
+            else { for p in rgb.chunks_exact(3) { hist[((0.2126 * p[0] as f32 + 0.7152 * p[1] as f32 + 0.0722 * p[2] as f32 + 0.5) as usize).min(255)] += 1; } }
+            hist
+        });
+        (zones.join().expect("zones"), clip.join().expect("clip"), conv_clip.join().expect("clip of the conversion"), hist.join().expect("histogram"))
+    });
     // the hints about the measurement are about what the conversion cuts off, whatever burn and dodge did to the marks after it
     if !pos.clip_plain.is_empty() { conv_clip.set_plain_shares(&pos.clip_plain, pos.w, pos.h, margin); }
-    // how the light is spread over the picture: 256 steps of its lightness
-    let mut hist = vec![0u32; 256];
-    for p in rgb.chunks_exact(3) { hist[((0.2126 * p[0] as f32 + 0.7152 * p[1] as f32 + 0.0722 * p[2] as f32 + 0.5) as usize).min(255)] += 1; }
     Ok(Out::Result { w: pos.w, h: pos.h, rgb, note: cut.note.clone(), overlays, zones, clip, conv_clip, hist, info: ResultInfo { w: pos.w, h: pos.h, st: pos.step, cw: cut.cw, ch: cut.ch, geom: cut.geom, rot: s.rot % 4, flip: s.flip, framed: cut.framed, base: cut.base, density_range: measured.density_range(), clip_ends: measured.clip_ends(), grade_middle: pos.grade_middle, frame: Some(frame_key(s)), check } })
 }
 
@@ -709,9 +779,9 @@ impl App {
         let mut app = Self {
             folder: None, zone_mode: match std::env::var("NEGCONVERT_SHOT_ZONES").as_deref() { Ok("kleur") => ZoneMode::Color, Ok("grijs") => ZoneMode::Gray, Ok("raster") => ZoneMode::Grid, _ => ZoneMode::Off }, zone_field: None, zone_id: 0, zone_tex: None, zone_hover: None, zone_focus: None, injected: Default::default(), canvas_geo: None, rc_targets: Vec::new(), rc_phase: 0, rc_idx: 0, rc_at: None, rc_pan: None, log_spots: None, clip_hi: std::env::var("NEGCONVERT_SHOT_CLIP").is_ok(), clip_lo: std::env::var("NEGCONVERT_SHOT_CLIP").is_ok(), clip_field: None, conv_clip_field: None, clip_conv: std::env::var("NEGCONVERT_SHOT_CLIP").as_deref() != Ok("beeld"), clip_tex: None, clip_black: std::env::var("NEGCONVERT_CLIP_BLACK").ok().and_then(|v| v.parse().ok()).unwrap_or(negconvert::zone0_max()), clip_white: 254, hist: None, zone_under: None, dodge_sel: 0, dodge_paint: false, dodge_radius: 150.0, dodge_opacity: 100.0, dodge_hardness: 50.0, live: None, shown_seq: 0, warn_since: None, drawing: Vec::new(), dodge_cut: false, drawing_cut: false, dodge_tex: HashMap::new(), show_selection: std::env::var("NEGCONVERT_HIDESEL").is_err(), tab: match std::env::var("NEGCONVERT_SHOT_TAB").as_deref() { Ok("film") => Tab::Film, Ok("kader") => Tab::Frame, Ok("conversie") => Tab::Conversion, Ok("export") => Tab::Export, Ok("instellingen") => Tab::Settings, Ok("burn") => Tab::BurnDodge, Ok("retouch") => Tab::Retouch, Ok("kopieer") => Tab::Copy, Ok("licht") => Tab::Light, _ => Tab::Film }, film: FilmInfo::default(), history: load_history(), files: vec![], selected: 0, settings: HashMap::new(), thumbs: HashMap::new(), thumb_edited: HashSet::new(), finished_psd: HashSet::new(),
             view: View::Result, preview: None, preview_note: String::new(), preview_error: None, result_info: None, dust_mode: false, dust_radius: 40.0, suggest_sens: 70.0, slim_suggest: std::env::var("NEGCONVERT_SLIM").is_ok(), quiet_suggest: std::env::var("NEGCONVERT_QUIET").is_ok(), show_measure: false, lens_list: None, lens_filter: String::new(), flat_names: negconvert::flatfield::names(), flat_shown: None, flat_new_name: String::new(), flat_busy: false, flat_status: String::new(), flat_delete_ask: false,
-            suggestions: Vec::new(), spots_undo: None, spot_stroke: None, stroke_n: 0, last_added: 0, play_idx: 0, play_at: None, film_measure: None, follow: None, follow_run: 0, follow_stop: Arc::new(AtomicBool::new(false)), follow_source: Vec::new(), follow_rows: Vec::new(), follow_added: Vec::new(), follow_failed: 0, grade_progress: None, grade_run: 0, grade_stop: Arc::new(AtomicBool::new(false)), grade_rows: Vec::new(), grade_proposed: None, grade_undo: Vec::new(), wipe_ask: None, wipe_undo: None, film_run: 0, film_frames: Vec::new(), film_levels: None, pick_base: false, pick_white: false, sheet: Default::default(), sheet_progress: None, sheet_done: None, sheet_stop: Arc::new(AtomicBool::new(false)), shots: HashMap::new(), shots_run: Default::default(), crop_undo: None, pick_from: None, pending_base: None, export_psd: false, export_tiff: false, export_dng: false, export_tiff_gray: false, export_packing: negconvert::TiffPacking::Zip, export_jpg: false, export_jpg_quality: negconvert::DEFAULT_JPG_QUALITY, export_dialog: None, export_skip: HashSet::new(), sections: { let mut s = load_sections(); s.entry("export_kies".to_string()).or_insert(false); s }, copy_on: standard_copy_groups(), copy_to: None, preview_of: None, placeholder: None, brush: negconvert::Mode::Remove, brush_feather: 50.0, brush_opacity: 100.0, show_spots: true, sel_spot: None, src_drag: false, handle_at: None, preview_luma: None, zoom: 1.0, pan: egui::vec2(0.5, 0.5), scan_view: None, grip: None,
-            busy: false, seq: 0, overwrite: false, status: tr!("Kies een map met gescande negatieven of digitale foto's (camera-raw).", "Choose a folder with scanned negatives or digital photos (camera raws).").into(),
-            batch: None, frames: 0, shot_asked: false, dirty: false, last_change: std::time::Instant::now(), asked_at: std::time::Instant::now(), bench_n: 0, sim_n: 0, sim_at: None, bench_next_at: None, preview_tx, prefetch_tx, last_prefetch: None, tx, rx,
+            pick_colour: false, colour_drag: None, suggestions: Vec::new(), spots_undo: None, spot_stroke: None, stroke_n: 0, last_added: 0, play_idx: 0, play_at: None, film_measure: None, follow: None, follow_run: 0, follow_stop: Arc::new(AtomicBool::new(false)), follow_source: Vec::new(), follow_rows: Vec::new(), follow_added: Vec::new(), follow_failed: 0, grade_progress: None, grade_run: 0, grade_stop: Arc::new(AtomicBool::new(false)), grade_rows: Vec::new(), grade_proposed: None, grade_undo: Vec::new(), wipe_ask: None, wipe_undo: None, film_run: 0, film_frames: Vec::new(), film_levels: None, pick_base: false, pick_white: false, sheet: Default::default(), sheet_progress: None, sheet_done: None, sheet_stop: Arc::new(AtomicBool::new(false)), shots: HashMap::new(), shots_run: Default::default(), crop_undo: None, pick_from: None, pending_base: None, export_psd: false, export_tiff: false, export_dng: false, export_tiff_gray: false, export_packing: negconvert::TiffPacking::Zip, export_jpg: false, export_jpg_quality: negconvert::DEFAULT_JPG_QUALITY, export_dialog: None, export_skip: HashSet::new(), sections: { let mut s = load_sections(); s.entry("export_kies".to_string()).or_insert(false); s }, copy_on: standard_copy_groups(), copy_to: None, preview_of: None, placeholder: None, brush: negconvert::Mode::Remove, brush_feather: 50.0, brush_opacity: 100.0, show_spots: true, sel_spot: None, src_drag: false, handle_at: None, preview_luma: None, zoom: 1.0, pan: egui::vec2(0.5, 0.5), scan_view: None, grip: None,
+            busy: false, fast_pending: false, seq: 0, overwrite: false, status: tr!("Kies een map met gescande negatieven of digitale foto's (camera-raw).", "Choose a folder with scanned negatives or digital photos (camera raws).").into(),
+            batch: None, frames: 0, shot_asked: false, dirty: false, last_change: std::time::Instant::now(), asked_at: std::time::Instant::now(), bench_n: 0, simdrag_n: 0, loupe_on: false, loupe_at: None, loupe_tex: None, loupe_seq: 0, loupe_shown: 0, loupe_panel: None, loupe_panel_at: None, loupe_pending: false, simdrag_moved: false, sim_n: 0, sim_at: None, bench_next_at: None, preview_tx, prefetch_tx, last_prefetch: None, tx, rx,
         };
         if let Some(p) = start { app.open_folder(&cc.egui_ctx, p); }
         if std::env::var("NEGCONVERT_SHOT_MEASURE").is_ok() { app.tab = Tab::Conversion; app.show_measure = true; if let Some(st) = app.settings_of() { st.border = Some(8.0); } }
@@ -1033,6 +1103,8 @@ impl App {
                 ui.label(name);
                 ui.add_space(4.0);
                 let mut regions = self.settings_of().map(|s| s.dodge.clone()).unwrap_or_default();
+                // the grade of the picture, when it is printed on Multigrade paper (a selection can be printed on another grade then)
+                let paper = self.settings_of().and_then(|s| negconvert::paper_grade_of(s));
                 let mut sel = self.dodge_sel.min(regions.len().saturating_sub(1));
                 let (mut dirty, mut remove, mut want_sky) = (false, false, false);
                 ui.separator();
@@ -1086,7 +1158,19 @@ impl App {
                     ui.strong(tr!("Wat er met de selectie gebeurt", "What happens to the selection"));
                     dirty |= slider(ui, tr!("Lichter (+) of donkerder (−), in stops", "Lighter (+) or darker (−), in stops"), &mut r.ev, -3.0..=3.0);
                     dirty |= ui.checkbox(&mut r.before_curve, tr!("Licht v\u{f3}\u{f3}r de toonkromme (houdt tekening in lichten)", "Light before the tone curve (keeps detail in highlights)")).on_hover_text(tr!("Het licht gaat naar het negatief, v\u{f3}\u{f3}r de toonkromme, zoals onder een vergroter. Wat in de lichten (een heldere lucht) is afgeknepen, komt zo terug. Uit: het licht gaat naar het klare beeld, en wat wit is geworden wordt alleen grijs.", "The light goes to the negative, before the tone curve, as under an enlarger. What was squeezed in the highlights (a bright sky) comes back this way. Off: the light goes to the finished picture, and what has become white only turns grey.")).changed();
-                    dirty |= slider(ui, tr!("Contrast (papiergraad)", "Contrast (paper grade)"), &mut r.contrast, -100.0..=100.0);
+                    // Multigrade as under the enlarger: this part of the print on a softer or a harder paper
+                    ui.add_space(4.0);
+                    ui.add_enabled_ui(paper.is_some(), |ui| {
+                        let mut own = r.grade.is_some();
+                        if ui.checkbox(&mut own, tr!("Andere papiergraad voor deze selectie (Multigrade)", "Another paper grade for this selection (Multigrade)")).on_hover_text(tr!("Dit deel van de afdruk op zachter of harder papier, zoals in de doka met een ander filter. Het negatief wordt voor dit deel opnieuw op het papier gezet: de middentoon blijft staan, het contrast wordt zachter (00) of harder (5). Gaat voor de hele foto de gradatie omhoog of omlaag, dan blijft dit deel op zijn eigen gradatie.", "This part of the print on a softer or a harder paper, as in the darkroom with another filter. The negative is put on the paper again for this part: the middle tone stays, the contrast gets softer (00) or harder (5). When the grade of the whole picture goes up or down, this part keeps its own grade.")).changed() {
+                            r.grade = if own { paper.or(Some(DEFAULT_GRADE)) } else { None };
+                            dirty = true;
+                        }
+                        if let Some(g) = r.grade.as_mut() { dirty |= grade_slider(ui, tr!("Gradatie van deze selectie (00 = zacht, 5 = hard)", "Grade of this selection (00 = soft, 5 = hard)"), g); }
+                    });
+                    if paper.is_none() { ui.label(egui::RichText::new(tr!("Multigrade werkt bij zwart-wit met het tooncurveprofiel Multigrade.", "Multigrade works for black and white with the Multigrade tone profile.")).small().weak()); }
+                    ui.add_space(4.0);
+                    dirty |= slider(ui, tr!("Contrast (rekt de tonen, geen papier)", "Contrast (stretches the tones, no paper)"), &mut r.contrast, -100.0..=100.0);
                     dirty |= ui.checkbox(&mut r.invert, tr!("Omkeren: alles behalve de selectie", "Invert: everything but the selection")).changed();
                     ui.separator();
                     ui.strong(tr!("Zones in deze selectie", "Zones in this selection"));
@@ -1252,6 +1336,7 @@ impl App {
         self.scan_view = None;
         self.grip = None;
         self.pick_from = None;
+        (self.pick_colour, self.colour_drag) = (false, None);
         self.pick_white = false;
         self.hist = None;
         self.clip_field = None;
@@ -1415,15 +1500,66 @@ impl App {
     }
 
     /// Asks the preview thread for what the current view shows.
-    fn request_preview(&mut self) {
+    fn request_preview(&mut self) { self.request_preview_as(false); }
+
+    /// What the picture does after a frame in which `changed` (something that changes the conversion) and `crop_changed` (the picture
+    /// area) say what happened, and `held` that a tone slider was being dragged: the converted result follows every change, as a quick
+    /// preview while the slider is held (not zoomed in, where it would look soft) and in full otherwise, and the full one is asked for
+    /// as soon as the slider is let go.
+    fn follow_change(&mut self, changed: bool, crop_changed: bool, held: bool, fine_held: bool) {
+        let held = held && self.tab == Tab::Light && self.zoom <= 1.05;
+        // a detail slider is dragged with the loupe on: only the loupe follows it (a piece at full size, a fraction of the work), and the
+        // whole picture is made when the slider is let go
+        let fine = fine_held && self.tab == Tab::Light && self.loupe_on && self.view == View::Result && self.loupe_ask_possible();
+        if fine {
+            if changed && !crop_changed { self.request_loupe_only(); self.loupe_pending = true; }
+        } else if self.loupe_pending && !fine_held && self.view == View::Result {
+            self.request_preview();
+        } else if self.view == View::Result && changed && !crop_changed && held {
+            self.request_preview_as(true);
+        } else if (changed && self.view == View::Result) || (crop_changed && self.view == View::Result) {
+            self.request_preview();
+        } else if self.fast_pending && !held && self.view == View::Result {
+            self.request_preview();
+        }
+    }
+
+    /// Where the loupe looks before it has been put somewhere: in the cut-out, a third across and two fifths down.
+    fn loupe_default(&self, info: &ResultInfo) -> (f32, f32) { (info.cw as f32 * 0.33, info.ch as f32 * 0.4) }
+
+    /// Whether a loupe can be asked for now: a preview of this negative is there to tell the size of the cut-out.
+    fn loupe_ask_possible(&self) -> bool { self.result_info.is_some() && self.preview_of.as_ref() == self.current() }
+
+    /// The question for the loupe, when it is on (and in the tab where it is shown).
+    fn loupe_ask(&mut self) -> Option<LoupeAsk> {
+        if !self.loupe_on || self.tab != Tab::Light || self.view != View::Result { return None; }
+        let info = self.result_info?;
+        let at = self.loupe_at.unwrap_or_else(|| self.loupe_default(&info));
+        self.loupe_seq += 1;
+        Some(LoupeAsk { at, size: LOUPE_SIZE, middle: info.grade_middle, seq: self.loupe_seq })
+    }
+
+    /// Asks the preview thread for the loupe's piece alone, with the settings as they are now.
+    fn request_loupe_only(&mut self) {
         let Some(path) = self.current().cloned() else { return };
+        let Some(ask) = self.loupe_ask() else { return };
+        let settings = self.job_settings(self.settings.get(&path).cloned().unwrap_or_default());
+        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Result, suggest: None, slim: false, quiet: false, pick: None, sky: false, white: None, colour: None, fast: false, loupe: Some(ask), loupe_only: true });
+    }
+
+    /// [`request_preview`], as a quick preview (`fast`: a reduced picture, for while a slider is dragged).
+    fn request_preview_as(&mut self, fast: bool) {
+        let Some(path) = self.current().cloned() else { return };
+        self.fast_pending = fast;
+        self.loupe_pending = false;
         let settings = self.job_settings(self.settings.get(&path).cloned().unwrap_or_default());
         self.seq += 1;
         self.busy = true;
         self.preview_error = None;
         self.asked_at = std::time::Instant::now();
         dlog(&format!("voorbeeld gevraagd #{} {} plekjes {} stof {:?} haren {:?}", self.seq, path.file_name().and_then(|n| n.to_str()).unwrap_or("?"), settings.spots.len(), settings.dust, settings.hair));
-        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: self.view, suggest: None, slim: false, quiet: false, pick: None, sky: false, white: None });
+        let loupe = self.loupe_ask();
+        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: self.view, suggest: None, slim: false, quiet: false, pick: None, sky: false, white: None, colour: None, fast, loupe, loupe_only: false });
     }
 
     /// Asks for dust spots to propose (found on the cut-out, in scan pixels).
@@ -1435,7 +1571,7 @@ impl App {
         self.seq += 1;
         self.busy = true;
         dlog(&format!("voorstellen gevraagd #{} plekjes {}", self.seq, settings.spots.len()));
-        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Result, suggest: Some(sensitivity), slim: self.slim_suggest, quiet: self.quiet_suggest, pick: None, sky: false, white: None });
+        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Result, suggest: Some(sensitivity), slim: self.slim_suggest, quiet: self.quiet_suggest, pick: None, sky: false, white: None, colour: None, fast: false, loupe: None, loupe_only: false });
     }
 
     /// Asks for the sky of the current negative (found on the cut-out) to become a burn and dodge selection.
@@ -1449,7 +1585,7 @@ impl App {
         self.busy = true;
         self.status = tr!("De lucht wordt gezocht...", "Looking for the sky...").into();
         dlog(&format!("lucht gevraagd #{}", self.seq));
-        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Result, suggest: None, slim: false, quiet: false, pick: None, sky: true, white: None });
+        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Result, suggest: None, slim: false, quiet: false, pick: None, sky: true, white: None, colour: None, fast: false, loupe: None, loupe_only: false });
     }
 
     fn set_view(&mut self, v: View) {
@@ -1688,7 +1824,7 @@ impl App {
         self.seq += 1;
         self.busy = true;
         dlog(&format!("filmbasis gekozen op ({xa:.0},{ya:.0})-({xb:.0},{yb:.0}) van {}", path.file_name().and_then(|n| n.to_str()).unwrap_or("?")));
-        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Scan, suggest: None, slim: false, quiet: false, pick: Some((xa, ya, xb, yb)), sky: false, white: None });
+        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Scan, suggest: None, slim: false, quiet: false, pick: Some((xa, ya, xb, yb)), sky: false, white: None, colour: None, fast: false, loupe: None, loupe_only: false });
     }
 
     /// The settings of a negative with what holds for the film put in: its film base (the one picked for this negative alone, else the film's).
@@ -1706,12 +1842,17 @@ impl App {
         s
     }
 
+    fn request_colour(&mut self, x: f32, y: f32) {
+        let (Some(path), Some(settings)) = (self.current().cloned(), self.settings_of().map(|s| s.clone())) else { return };
+        self.seq += 1;
+        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Result, suggest: None, slim: false, quiet: false, pick: None, sky: false, white: None, colour: Some((x, y)), fast: false, loupe: None, loupe_only: false });
+    }
     fn request_white(&mut self, x: f32, y: f32) {
         let Some(path) = self.current().cloned() else { return };
         let settings = self.job_settings(self.settings.get(&path).cloned().unwrap_or_default());
         self.seq += 1;
         self.busy = true;
-        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Result, suggest: None, slim: false, quiet: false, pick: None, sky: false, white: Some((x, y)) });
+        let _ = self.preview_tx.send(PreviewJob { seq: self.seq, path, settings, view: View::Result, suggest: None, slim: false, quiet: false, pick: None, sky: false, white: Some((x, y)), colour: None, fast: false, loupe: None, loupe_only: false });
     }
 
     fn start_batch(&mut self, ctx: &egui::Context, only_current: bool) {
@@ -1767,6 +1908,19 @@ impl App {
                 // the newest answer, or one that is older but newer than what is shown (and for the same negative): while a slider is held
                 // every move asks again, and an answer is always out of date by the time it is there; showing them as they come lets the
                 // picture follow the slider instead of waiting for it to stop
+                Msg::Loupe { seq, path, result } => {
+                    if self.current() == Some(&path) && seq >= self.loupe_shown {
+                        match result {
+                            Ok(l) => {
+                                self.loupe_shown = seq;
+                                let rgb: Vec<u8> = if l.gray { l.px.iter().flat_map(|p| { let v = (p[0] >> 8) as u8; [v, v, v] }).collect() } else { l.px.iter().flat_map(|p| [(p[0] >> 8) as u8, (p[1] >> 8) as u8, (p[2] >> 8) as u8]).collect() };
+                                if std::env::var("NEGTIME").is_ok() { eprintln!("vergrootglas #{seq} getoond: {}x{}, {:.0} ms na de vraag", l.w, l.h, self.asked_at.elapsed().as_secs_f32() * 1000.0); }
+                                self.loupe_tex = Some((ctx.load_texture("loupe", egui::ColorImage::from_rgb([l.w, l.h], &rgb), egui::TextureOptions::NEAREST), [l.w, l.h], l.at));
+                            }
+                            Err(e) => dlog(&format!("vergrootglas: {e}")),
+                        }
+                    }
+                }
                 Msg::Preview { seq, result, draft, path } if seq == self.seq || (seq > self.shown_seq && seq < self.seq && !draft && matches!(result, Ok(Out::Result { .. })) && self.current() == Some(&path)) => {
                     let latest = seq == self.seq && !draft;
                     self.shown_seq = self.shown_seq.max(seq);
@@ -1777,6 +1931,7 @@ impl App {
                     if std::env::var("NEGTIME").is_ok() { eprintln!("voorbeeld klaar {:.0} ms na de vraag", self.asked_at.elapsed().as_secs_f32() * 1000.0); }
                     match result {
                         Ok(Out::Result { w, h, rgb, note, info, overlays, zones, clip, conv_clip, hist }) => {
+                            if std::env::var("NEGTIME").is_ok() { eprintln!("voorbeeld #{seq} getoond: {w}x{h} ({})", if note.contains("snel voorbeeld") || note.contains("quick preview") { "snel" } else { "vol" }); }
                             self.clip_field = Some(Arc::new(clip));
                             self.conv_clip_field = Some(Arc::new(conv_clip));
                             self.hist = Some(Arc::new(hist));
@@ -1820,6 +1975,14 @@ impl App {
                                 }
                                 Err(e) => self.status = e,
                             }
+                            self.request_preview();
+                        }
+                        Ok(Out::Colour(found)) => {
+                            match found {
+                                Ok(colours) => { if let Some(drag) = self.colour_drag.as_mut() { drag.colours = Some(colours); } }
+                                Err(e) => { self.colour_drag = None; self.status = e; }
+                            }
+                            // a preview that was on its way when the colour was asked for has been overtaken
                             self.request_preview();
                         }
                         Ok(Out::Sky(found)) => {
@@ -1972,7 +2135,7 @@ impl App {
             }
         }
         // drag: pan (in burn & dodge and in retouch the primary button draws; the right button, middle button or Ctrl pans)
-        if resp.dragged() && !self.src_drag && (!(self.tab == Tab::BurnDodge || retouch) || resp.dragged_by(egui::PointerButton::Secondary) || resp.dragged_by(egui::PointerButton::Middle) || ctrl) {
+        if resp.dragged() && !self.src_drag && (!(self.tab == Tab::BurnDodge || retouch || (self.pick_colour && self.tab == Tab::Light)) || resp.dragged_by(egui::PointerButton::Secondary) || resp.dragged_by(egui::PointerButton::Middle) || ctrl) {
             let h = 0.5 / self.zoom;
             let d = resp.drag_delta();
             self.pan -= egui::vec2(d.x / rect.width(), d.y / rect.height()) * (2.0 * h);
@@ -1992,9 +2155,92 @@ impl App {
                 }
             }
         }
+        if self.pick_colour && self.tab == Tab::Light {
+            if resp.hovered() { ctx.set_cursor_icon(egui::CursorIcon::ResizeVertical); }
+            if resp.drag_started_by(egui::PointerButton::Primary) && !ctrl {
+                if let Some(pos) = ctx.input(|i| i.pointer.press_origin()) {
+                    let (px, py) = ((uv.min.x + (pos.x - rect.min.x) / rect.width() * uv.width()) * ts.x, (uv.min.y + (pos.y - rect.min.y) / rect.height() * uv.height()) * ts.y);
+                    if let (Some((x, y)), Some(before)) = (self.scan_of_preview(px, py), self.settings_of().map(|s| s.mix)) {
+                        self.colour_drag = Some(ColourDrag { before, colours: None, by: 0.0 });
+                        self.request_colour(x, y);
+                    }
+                }
+            }
+            if let Some(drag) = self.colour_drag.as_mut() {
+                let held = ctx.input(|i| i.pointer.primary_down());
+                if held { drag.by -= ctx.input(|i| i.pointer.delta().y) * 0.4; }
+                let measured = drag.colours.is_some();
+                if let Some(mix) = drag.colours.map(|c| negconvert::digitaal::dragged_mix(drag.before, c, drag.by)) {
+                    if self.settings_of().is_some_and(|s| s.mix != mix) {
+                        if let Some(s) = self.settings_of() { s.mix = mix; }
+                        let names = negconvert::digitaal::colour_names();
+                        if let Some(i) = (0..8).max_by(|a, b| { let c = self.colour_drag.as_ref().and_then(|d| d.colours).unwrap_or_default(); c[*a].total_cmp(&c[*b]) }) { self.status = format!("{} {:+.0}", names[i], mix[i]); }
+                        self.touched();
+                        self.request_preview();
+                    }
+                }
+                if !held && measured { self.colour_drag = None; }
+            }
+        }
         let to_screen = |px: f32, py: f32| egui::pos2(rect.min.x + (px / ts.x - uv.min.x) / uv.width() * rect.width(), rect.min.y + (py / ts.y - uv.min.y) / uv.height() * rect.height());
         let to_preview = |p: egui::Pos2| ((uv.min.x + (p.x - rect.min.x) / rect.width() * uv.width()) * ts.x, (uv.min.y + (p.y - rect.min.y) / rect.height() * uv.height()) * ts.y);
         let screen_per_preview = rect.width() / ts.x / uv.width();
+        // the loupe: its frame lies on the picture and the piece itself in a panel. Both can be dragged where you want them (the frame
+        // to look somewhere else, the panel out of the way; a double click on the panel puts it back in its corner), and a click on the
+        // picture puts the frame there
+        if self.loupe_on && self.tab == Tab::Light && !self.pick_colour {
+            if let Some(info) = self.result_info {
+                let (wcw, wch) = if info.rot % 2 == 1 { (LOUPE_SIZE.1 as f32, LOUPE_SIZE.0 as f32) } else { (LOUPE_SIZE.0 as f32, LOUPE_SIZE.1 as f32) };
+                let to_cutout = |p: egui::Pos2| { let (px, py) = to_preview(p); negconvert::preview_to_cutout(px.clamp(0.0, ts.x), py.clamp(0.0, ts.y), info.w, info.h, info.st, info.cw, info.ch, info.rot, info.flip) };
+                if resp.clicked_by(egui::PointerButton::Primary) && !ctrl {
+                    if let Some(pos) = resp.interact_pointer_pos().filter(|p| rect.contains(*p)) {
+                        self.loupe_at = Some(to_cutout(pos));
+                        self.request_loupe_only();
+                    }
+                }
+                // where the frame lies: the middle asked for, moved to lie inside the picture as the piece itself will be
+                let (mx, my) = self.loupe_at.unwrap_or_else(|| self.loupe_default(&info));
+                let at = (mx.clamp(wcw.min(info.cw as f32) / 2.0, (info.cw as f32 - wcw / 2.0).max(wcw.min(info.cw as f32) / 2.0)), my.clamp(wch.min(info.ch as f32) / 2.0, (info.ch as f32 - wch / 2.0).max(wch.min(info.ch as f32) / 2.0)));
+                let corner = |dx: f32, dy: f32| { let (x, y) = negconvert::cutout_to_preview(at.0 + dx * wcw / 2.0, at.1 + dy * wch / 2.0, info.w, info.h, info.st, info.cw, info.ch, info.rot, info.flip); to_screen(x, y) };
+                let frame = egui::Rect::from_two_pos(corner(-1.0, -1.0), corner(1.0, 1.0));
+                // (a frame too small to take hold of can be grabbed by the area round it)
+                let grab = egui::Rect::from_center_size(frame.center(), frame.size().max(egui::Vec2::splat(28.0)));
+                let on_frame = ui.interact(grab, ui.id().with("loupe-frame"), egui::Sense::click_and_drag());
+                if on_frame.hovered() || on_frame.dragged() { ctx.set_cursor_icon(if on_frame.dragged() { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab }); }
+                if on_frame.dragged() {
+                    self.loupe_at = Some(to_cutout(frame.center() + on_frame.drag_delta()));
+                    self.request_loupe_only();
+                }
+                let over = ui.painter_at(rect);
+                over.rect_stroke(frame.expand(1.0), 0.0, egui::Stroke::new(2.0, egui::Color32::BLACK), egui::StrokeKind::Outside);
+                over.rect_stroke(frame, 0.0, egui::Stroke::new(1.5, ACCENT), egui::StrokeKind::Outside);
+                if let Some((tex, size)) = self.loupe_tex.as_ref().map(|(t, s, _)| (t.clone(), *s)) {
+                    // the piece itself, one pixel of the scan to one pixel of the screen (in a small window only the middle of it fits: at most
+                    // 62 % of the picture's width and height)
+                    let full_size = egui::vec2(size[0] as f32, size[1] as f32) / ctx.pixels_per_point();
+                    let panel_size = full_size.min(egui::vec2(rect.width() * 0.62, rect.height() * 0.62));
+                    let cut_off = (egui::Vec2::splat(1.0) - panel_size / full_size) / 2.0;
+                    let inside = |min: egui::Pos2| egui::pos2(min.x.clamp(rect.min.x, (rect.max.x - panel_size.x).max(rect.min.x)), min.y.clamp(rect.min.y, (rect.max.y - panel_size.y).max(rect.min.y)));
+                    // where it lies when it has not been moved: the corner the frame covers least (the bottom right when it is not in the way there)
+                    let corners = [(false, false), (true, false), (false, true), (true, true)].map(|(left, top)| egui::Rect::from_min_size(egui::pos2(if left { rect.min.x + 12.0 } else { rect.max.x - 12.0 - panel_size.x }, if top { rect.min.y + 12.0 } else { rect.max.y - 12.0 - panel_size.y }), panel_size));
+                    let covered = |r: &egui::Rect| { let i = r.expand(8.0).intersect(frame); if i.is_positive() { i.width() * i.height() } else { 0.0 } };
+                    let auto = corners.iter().copied().min_by(|a, b| covered(a).total_cmp(&covered(b))).unwrap_or(corners[0]);
+                    let mut panel = match self.loupe_panel { Some(off) => egui::Rect::from_min_size(inside(rect.min + off), panel_size), None => auto };
+                    self.loupe_panel_at = Some(panel);
+                    let on_panel = ui.interact(panel, ui.id().with("loupe-panel"), egui::Sense::click_and_drag());
+                    if on_panel.hovered() || on_panel.dragged() { ctx.set_cursor_icon(if on_panel.dragged() { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab }); }
+                    if on_panel.dragged() {
+                        panel = egui::Rect::from_min_size(inside(panel.min + on_panel.drag_delta()), panel_size);
+                        self.loupe_panel = Some(panel.min - rect.min);
+                    }
+                    if on_panel.double_clicked() { self.loupe_panel = None; }
+                    over.rect_filled(panel.expand(3.0), 2.0, egui::Color32::BLACK);
+                    over.image(tex.id(), panel, egui::Rect::from_min_max(egui::pos2(cut_off.x, cut_off.y), egui::pos2(1.0 - cut_off.x, 1.0 - cut_off.y)), egui::Color32::WHITE);
+                    over.rect_stroke(panel.expand(3.0), 2.0, egui::Stroke::new(1.5, ACCENT), egui::StrokeKind::Outside);
+                    over.text(panel.left_top() + egui::vec2(6.0, 4.0), egui::Align2::LEFT_TOP, tr!("100 %  (sleep het venster of het kader)", "100 %  (drag this window or the frame)"), egui::FontId::proportional(12.0), egui::Color32::from_gray(230));
+                }
+            }
+        }
         // the zones of the picture over it, and the zone under the pointer
         self.zone_under = None;
         let (focus, mode) = (self.zone_focus, if self.zone_mode == ZoneMode::Off && self.zone_focus.is_some() { ZoneMode::Color } else { self.zone_mode });
@@ -2778,6 +3024,7 @@ fn zone_sliders(ui: &mut egui::Ui, zones: &mut [f32; 11], focus: &mut Option<u8>
             ui.vertical(|ui| {
                 let c = ZONE_COLORS[z];
                 let r = ui.add(egui::Slider::new(&mut zones[z], -1.0..=1.0).vertical().show_value(false).step_by(0.01));
+                if r.dragged() { SLIDER_HELD.store(true, Ordering::Relaxed); }
                 if r.changed() { changed = true; }
                 if r.hovered() && ui.input(|i| i.pointer.button_clicked(egui::PointerButton::Secondary)) && zones[z] != 0.0 { zones[z] = 0.0; changed = true; }
                 if r.hovered() {
@@ -2873,8 +3120,102 @@ fn grade_slider(ui: &mut egui::Ui, label: &str, grade: &mut f32) -> bool {
 /// come, and a drag then stops, or moves on to another slider, when a line appears above it while the pointer is down.
 fn own_id(ui: &egui::Ui, label: &str) -> egui::UiBuilder { egui::UiBuilder::new().scope_id(ui.scope_id().with(("schuif", label))) }
 
+/// The colour of a hue (degrees) at full saturation, as the wheel and the tracks of its sliders show it.
+fn hue_colour(deg: f32) -> egui::Color32 {
+    let part = |n: f32| { let k = (n + deg / 60.0) % 6.0; (255.0 * (1.0 - k.min(4.0 - k).clamp(0.0, 1.0))).round() as u8 };
+    egui::Color32::from_rgb(part(5.0), part(3.0), part(1.0))
+}
+
+/// A slider on a track that shows what it does, running through `track` from one end to the other. A double or a right click sets it
+/// back to 0; the mouse wheel changes it, Shift for finer steps.
+fn colour_slider(ui: &mut egui::Ui, label: &str, v: &mut f32, range: std::ops::RangeInclusive<f32>, track: &[egui::Color32]) -> bool {
+    let own = own_id(ui, label);
+    ui.scope_builder(own, |ui| {
+        let (low, high) = (*range.start(), *range.end());
+        let before = *v;
+        let width = (ui.available_width() - 14.0).max(160.0);
+        ui.allocate_ui_with_layout(egui::vec2(width, 22.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.add(egui::DragValue::new(v).range(low..=high).fixed_decimals(0));
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| ui.label(label));
+        });
+        let (area, r) = ui.allocate_exact_size(egui::vec2(width, 26.0), egui::Sense::click_and_drag());
+        let rail = egui::Rect::from_center_size(area.center(), egui::vec2(width - 22.0, 8.0));
+        if r.double_clicked() || r.secondary_clicked() {
+            *v = 0.0;
+        } else if r.is_pointer_button_down_on() && ui.input(|i| i.pointer.primary_down()) {
+            if let Some(at) = r.interact_pointer_pos() { *v = (low + ((at.x - rail.min.x) / rail.width()).clamp(0.0, 1.0) * (high - low)).round(); }
+        }
+        if r.hovered() {
+            let notches = ui.input(|i| i.smooth_scroll_delta.y) / 40.0;
+            if notches != 0.0 {
+                let step = (high - low) * if ui.input(|i| i.modifiers.shift) { 0.002 } else { 0.01 };
+                *v = (((*v + notches * step) * 1000.0).round() / 1000.0).clamp(low, high);
+                ui.input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
+            }
+        }
+        let painter = ui.painter();
+        let mut mesh = egui::Mesh::default();
+        let last = track.len() - 1;
+        for (i, colour) in track.iter().enumerate() {
+            let x = rail.min.x + rail.width() * i as f32 / last as f32;
+            mesh.colored_vertex(egui::pos2(x, rail.min.y), *colour);
+            mesh.colored_vertex(egui::pos2(x, rail.max.y), *colour);
+            if i > 0 { let k = 2 * i as u32; mesh.add_triangle(k - 2, k - 1, k); mesh.add_triangle(k - 1, k, k + 1); }
+        }
+        painter.circle_filled(rail.left_center(), 4.0, track[0]);
+        painter.circle_filled(rail.right_center(), 4.0, track[last]);
+        painter.add(egui::Shape::mesh(mesh));
+        let knob = egui::pos2(rail.min.x + rail.width() * ((*v - low) / (high - low)).clamp(0.0, 1.0), rail.center().y);
+        painter.circle(knob, 10.0, egui::Color32::WHITE, egui::Stroke::new(1.0, egui::Color32::from_black_alpha(150)));
+        ui.add_space(4.0);
+        *v != before
+    }).inner
+}
+
+/// The colour filter on a colour wheel: the direction is the colour of the filter (red to the right, green at the top, blue below), the
+/// distance from the middle how strong it is. A double click or a right click takes the filter off.
+fn filter_wheel(ui: &mut egui::Ui, hue: &mut f32, strength: &mut f32, light: &mut f32) -> bool {
+    let size = (ui.available_width() - 40.0).clamp(140.0, 230.0);
+    let (area, resp) = ui.vertical_centered(|ui| ui.allocate_exact_size(egui::Vec2::splat(size + 24.0), egui::Sense::click_and_drag())).inner;
+    let (middle, radius) = (area.center(), size / 2.0);
+    let before = (*hue, *strength, *light);
+    let (at, from, held) = ui.input(|i| (i.pointer.interact_pos(), i.pointer.press_origin(), i.pointer.primary_down()));
+    if resp.double_clicked() || resp.secondary_clicked() {
+        (*strength, *light) = (0.0, 0.0);
+    } else if resp.is_pointer_button_down_on() && held {
+        if let (Some(at), Some(_)) = (at, from.filter(|p| p.distance(middle) <= radius + 12.0)) {
+            (*hue, *strength) = wheel_at(at - middle, radius, *hue);
+        }
+    }
+    let painter = ui.painter();
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(middle, egui::Color32::from_gray(225));
+    const STEPS: u32 = 120;
+    for i in 0..=STEPS {
+        let deg = i as f32 * 360.0 / STEPS as f32;
+        let (sin, cos) = deg.to_radians().sin_cos();
+        mesh.colored_vertex(middle + radius * egui::vec2(cos, -sin), hue_colour(deg));
+        if i > 0 { mesh.add_triangle(0, i, i + 1); }
+    }
+    painter.add(egui::Shape::mesh(mesh));
+    painter.circle_stroke(middle, radius, egui::Stroke::new(1.0, egui::Color32::from_gray(60)));
+    let (sin, cos) = hue.to_radians().sin_cos();
+    let knob = middle + radius * (strength.clamp(0.0, 100.0) / 100.0) * egui::vec2(cos, -sin);
+    painter.circle_stroke(knob, 10.0, egui::Stroke::new(1.0, egui::Color32::from_black_alpha(150)));
+    painter.circle_stroke(knob, 8.5, egui::Stroke::new(2.0, egui::Color32::WHITE));
+    if resp.hovered() { ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair); }
+    (*hue, *strength, *light) != before
+}
+
 /// A slider with a label that sets back to 0 (or the nearest end of its range) on a right click.
 fn slider(ui: &mut egui::Ui, label: &str, v: &mut f32, range: std::ops::RangeInclusive<f32>) -> bool { slider_d(ui, label, v, range, 0.0) }
+
+/// The hue and strength of the place `d` on the wheel (from its middle, y downwards). In the middle there is no filter and the hue stays.
+fn wheel_at(d: egui::Vec2, radius: f32, hue: f32) -> (f32, f32) {
+    let r = d.length();
+    if r < 6.0 { return (hue, 0.0); }
+    ((-d.y).atan2(d.x).to_degrees().round().rem_euclid(360.0), ((r / radius).min(1.0) * 100.0).round())
+}
 
 /// [`slider`] that a right click sets back to `default`; the mouse wheel changes it, Shift for finer steps.
 fn slider_d(ui: &mut egui::Ui, label: &str, v: &mut f32, range: std::ops::RangeInclusive<f32>, default: f32) -> bool {
@@ -2889,6 +3230,7 @@ fn slider_d(ui: &mut egui::Ui, label: &str, v: &mut f32, range: std::ops::RangeI
         let before = *v;
         // a saved value beyond the slider's range stays as it is until the slider is moved: showing it must not change it
         let r = ui.add(egui::Slider::new(v, range.clone()).clamping(egui::SliderClamping::Edits).fixed_decimals(2));
+        if r.dragged() { if FINE_SECTION.load(Ordering::Relaxed) { FINE_HELD.store(true, Ordering::Relaxed); } else { SLIDER_HELD.store(true, Ordering::Relaxed); } }
         let mut changed = r.changed();
         // a slider only senses dragging, so a right click is read from the pointer; the right button does not move the slider
         if r.is_pointer_button_down_on() && ui.input(|i| i.pointer.button_down(egui::PointerButton::Secondary)) { *v = before; changed = false; }
@@ -2930,6 +3272,8 @@ impl eframe::App for App {
                 Some((lp, _)) if *lp != p => dlog(&format!("negatief {} gekozen met {} plekjes", p.file_name().and_then(|f| f.to_str()).unwrap_or("?"), n)),
                 _ => {}
             }
+            // another negative: the piece of the old one and the place asked for in it do not apply
+            if self.log_spots.as_ref().is_some_and(|(lp, _)| *lp != p) { self.loupe_tex = None; self.loupe_at = None; }
             self.log_spots = Some((p, n));
         }
         // M shows or hides the selections on the picture (burn and dodge)
@@ -2964,6 +3308,8 @@ impl eframe::App for App {
                     let mut reg = Region { ev: -1.0, contrast: 20.0, ..Region::default() };
                     // NEGCONVERT_DRAW=zones: no light or contrast, but zones III..VI one zone darker inside the loop
                     if std::env::var("NEGCONVERT_DRAW").is_ok_and(|v| v == "zones") { reg.ev = 0.0; reg.contrast = 0.0; for z in 3..=6 { reg.zones[z] = -1.0; } }
+                    // NEGCONVERT_DRAW=grade: no light or contrast, but the loop printed on grade 5
+                    if std::env::var("NEGCONVERT_DRAW").is_ok_and(|v| v == "grade") { reg.ev = 0.0; reg.contrast = 0.0; reg.grade = Some(5.0); }
                     reg.add_stroke(stroke, false);
                     reg.add_stroke(hole, true);
                     st.dodge = vec![reg];
@@ -3061,6 +3407,65 @@ impl eframe::App for App {
                 }
             }
             ctx.request_repaint_after(std::time::Duration::from_millis(80));
+        }
+        // test aid: NEGCONVERT_LOUPEDRAG=1 turns the loupe on, clicks the picture, drags the frame and drags the panel, with the mouse (press, move,
+        // let go) through egui's own event path, and logs where the loupe ends up each time
+        if std::env::var("NEGCONVERT_LOUPEDRAG").is_ok() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(30));
+            let moves = |a: egui::Pos2, b: egui::Pos2| -> Vec<Vec<egui::Event>> {
+                let mut v = vec![vec![egui::Event::PointerMoved(a)], vec![egui::Event::PointerMoved(a)], vec![egui::Event::PointerButton { pos: a, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE }]];
+                for k in 1..=8 { v.push(vec![egui::Event::PointerMoved(a + (b - a) * (k as f32 / 8.0))]); }
+                v.push(vec![egui::Event::PointerButton { pos: b, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE }]);
+                v.push(vec![]);
+                v
+            };
+            if self.preview.is_some() && !self.busy && self.frames > 30 && self.injected.is_empty() {
+                let here = |s: &Self| s.loupe_at.map(|(x, y)| format!("({x:.0}, {y:.0})")).unwrap_or("-".into());
+                match (self.simdrag_n, self.canvas_geo, self.result_info) {
+                    (0, _, Some(_)) => { self.tab = Tab::Light; self.loupe_on = true; self.request_loupe_only(); self.simdrag_n = 1; }
+                    (1, Some((rect, uv, ts)), Some(info)) if self.loupe_tex.is_some() => {
+                        // a click on the picture
+                        let p = rect.center() + egui::vec2(rect.width() * 0.2, rect.height() * 0.1);
+                        let (px, py) = ((uv.min.x + (p.x - rect.min.x) / rect.width() * uv.width()) * ts.x, (uv.min.y + (p.y - rect.min.y) / rect.height() * uv.height()) * ts.y);
+                        eprintln!("[loupe] voor de klik: {}; klik op {p:?} in {rect:?}, verwacht {:?}", here(self), preview_to_cutout(px, py, info.w, info.h, info.st, info.cw, info.ch, info.rot, info.flip));
+                        self.injected.extend(moves(p, p));
+                        self.simdrag_n = 2;
+                    }
+                    (2, Some((rect, uv, ts)), Some(info)) => {
+                        eprintln!("[loupe] na de klik: {} (rechthoek nu {rect:?})", here(self));
+                        // the frame is dragged from its middle to another place
+                        let (wcw, wch) = (LOUPE_SIZE.0 as f32, LOUPE_SIZE.1 as f32);
+                        let at = self.loupe_at.unwrap_or_default();
+                        let (px, py) = cutout_to_preview(at.0, at.1, info.w, info.h, info.st, info.cw, info.ch, info.rot, info.flip);
+                        let _ = (wcw, wch);
+                        let a = egui::pos2(rect.min.x + (px / ts.x - uv.min.x) / uv.width() * rect.width(), rect.min.y + (py / ts.y - uv.min.y) / uv.height() * rect.height());
+                        let b = a + egui::vec2(-rect.width() * 0.25, rect.height() * 0.15);
+                        let (qx, qy) = ((uv.min.x + (b.x - rect.min.x) / rect.width() * uv.width()) * ts.x, (uv.min.y + (b.y - rect.min.y) / rect.height() * uv.height()) * ts.y);
+                        eprintln!("[loupe] kader slepen van {a:?} naar {b:?} (rechthoek {rect:?}), verwacht {:?}", preview_to_cutout(qx, qy, info.w, info.h, info.st, info.cw, info.ch, info.rot, info.flip));
+                        self.injected.extend(moves(a, b));
+                        self.simdrag_n = 4;
+                        self.rc_at = Some(std::time::Instant::now());
+                    }
+                    (4, Some((rect, uv, ts)), Some(info)) if self.rc_at.is_some_and(|t| t.elapsed().as_secs_f32() > 3.0) => {
+                        let _ = (uv, ts, info);
+                        eprintln!("[loupe] na het slepen van het kader: {} (rechthoek nu {rect:?})", here(self));
+                        // the panel is dragged up and to the left
+                        if let Some(panel) = self.loupe_panel_at {
+                            let a = panel.center();
+                            let b = a + egui::vec2(-panel.width() * 0.4, -rect.height() * 0.3);
+                            eprintln!("[loupe] venster slepen van {a:?} naar {b:?}; was {:?}", self.loupe_panel);
+                            self.injected.extend(moves(a, b));
+                        }
+                        self.simdrag_n = 5;
+                        self.rc_at = Some(std::time::Instant::now());
+                    }
+                    (5, _, _) if self.rc_at.is_some_and(|t| t.elapsed().as_secs_f32() > 3.0) => {
+                        eprintln!("[loupe] na het slepen van het venster: {:?} (rechthoek {:?})", self.loupe_panel, self.loupe_panel_at);
+                        self.simdrag_n = 6; self.rc_phase = 3;
+                    }
+                    _ => {}
+                }
+            }
         }
         // test aid: NEGCONVERT_BRUSHDRAG=add|remove (with the burn tab) paints one stroke with the brush on the selection, with the mouse
         // (press, move, let go), across the middle of the picture; NEGCONVERT_BRUSHSIZE sets the tip (scan pixels), NEGCONVERT_BRUSHOPACITY
@@ -3214,9 +3619,9 @@ impl eframe::App for App {
         }
         // test aid: NEGCONVERT_SHOT=/pad/naar/beeld.ppm writes a screenshot of the window once everything is loaded
         if let Ok(path) = std::env::var("NEGCONVERT_SHOT") {
-            let rc_done = (std::env::var("NEGCONVERT_REALCLICKS").is_err() && std::env::var("NEGCONVERT_REALDRAG").is_err() && std::env::var("NEGCONVERT_BRUSHDRAG").is_err()) || self.rc_phase >= 3;
+            let rc_done = (std::env::var("NEGCONVERT_REALCLICKS").is_err() && std::env::var("NEGCONVERT_REALDRAG").is_err() && std::env::var("NEGCONVERT_BRUSHDRAG").is_err() && std::env::var("NEGCONVERT_LOUPEDRAG").is_err()) || self.rc_phase >= 3;
             let sky_need = if std::env::var("NEGCONVERT_SKY").ok().and_then(|v| v.parse::<f32>().ok()).is_some_and(|v| v != 0.0) { 2 } else { 1 };
-            let sim_done = rc_done && (std::env::var("NEGCONVERT_SKY").is_err() || self.sim_n >= sky_need) && std::env::var("NEGCONVERT_CLICKS").ok().and_then(|v| v.parse::<u32>().ok()).is_none_or(|n| self.sim_n >= n && self.zoom > 1.01) && (std::env::var("NEGCONVERT_DRAW").is_err() || (self.sim_n >= 1 && !self.dodge_tex.is_empty()));
+            let sim_done = rc_done && (std::env::var("NEGCONVERT_SIMDRAG").is_err() || self.simdrag_n > 12) && (std::env::var("NEGCONVERT_SKY").is_err() || self.sim_n >= sky_need) && std::env::var("NEGCONVERT_CLICKS").ok().and_then(|v| v.parse::<u32>().ok()).is_none_or(|n| self.sim_n >= n && self.zoom > 1.01) && (std::env::var("NEGCONVERT_DRAW").is_err() || (self.sim_n >= 1 && !self.dodge_tex.is_empty()));
             // with NEGCONVERT_MEASUREFILM the shot waits for the outcome of measuring the whole film
             let film_done = std::env::var("NEGCONVERT_MEASUREFILM").is_err() || (self.sim_n >= 1 && self.film_measure.is_none() && self.film_levels.is_some());
             if sim_done && film_done && !self.shot_asked && !self.busy && self.preview.is_some() && self.thumbs.len() == self.files.len() && self.frames > 30 {
@@ -3268,6 +3673,33 @@ impl eframe::App for App {
                 self.request_preview();
             } else { ctx.send_viewport_cmd(egui::ViewportCommand::Close); }
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+        // test aid: NEGCONVERT_SIMDRAG=1 does what a dragged tone slider does: ten moves (each asks for a quick preview), then the slider is
+        // let go (which asks for the full one); with NEGTIME=1 it logs what is shown and how big it is
+        if std::env::var("NEGCONVERT_SIMDRAG").is_ok() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(16));
+            if !(self.preview.is_some() && self.frames > 20 && (self.simdrag_n > 0 || !self.busy)) {
+            } else if self.simdrag_n < 10 {
+                self.simdrag_n += 1;
+                self.tab = Tab::Light;
+                let (v, fine) = (self.simdrag_n as f32, std::env::var("NEGCONVERT_SIMDRAG").is_ok_and(|v| v == "fine"));
+                // as a slider that is dragged does it: the value changed, and the slider is held (both are read at the end of the frame)
+                self.simdrag_moved = true;
+                if fine {
+                    // NEGCONVERT_SIMDRAG=fine: the sharpening slider, with the loupe on
+                    if !self.loupe_on { self.loupe_on = true; self.request_loupe_only(); }
+                    if let Some(st) = self.settings_of() { (st.sharpen, st.sharpen_radius) = (v * 25.0, 1.4); }
+                    FINE_HELD.store(true, Ordering::Relaxed);
+                } else {
+                    if let Some(st) = self.settings_of() { st.brightness = v * 3.0; }
+                    SLIDER_HELD.store(true, Ordering::Relaxed);
+                }
+            } else if self.simdrag_n == 10 {
+                self.simdrag_n += 1;
+            } else if !self.busy && !self.fast_pending {
+                self.simdrag_n += 1;
+                if self.simdrag_n > 20 && std::env::var("NEGCONVERT_SHOT").is_err() { ctx.send_viewport_cmd(egui::ViewportCommand::Close); }
+            }
         }
         let mut changed = false;
         let mut zone_focus_new: Option<u8> = None;
@@ -3368,12 +3800,15 @@ impl eframe::App for App {
                 let tones = tone_names();
                 let digital = self.film.digitaal;
                 let (picking_white, mut want_white) = (self.pick_white, None::<bool>);
+                let (picking_colour, mut want_colour) = (self.pick_colour, None::<bool>);
+                let (loupe_on, mut want_loupe) = (self.loupe_on, None::<bool>);
                 let n_files = self.files.len();
                 let mut show_measure = self.show_measure;
                 // only from a preview of this negative: not from the one before while the new one is on its way
                 let measured_here = self.result_info.filter(|_| self.preview_of.as_ref() == self.current());
                 let (film_base, auto_base, measured) = (self.film.film_base, measured_here.and_then(|i| i.base), measured_here.is_some());
                 let scan_check = measured_here.and_then(|i| i.check.scan);
+                let focus_check = measured_here.and_then(|i| i.check.focus);
                 let as_shot = measured_here.and_then(|i| i.check.as_shot);
                 let keystone_check = measured_here.and_then(|i| i.check.keystone);
                 let field_fit = measured_here.and_then(|i| i.check.fit);
@@ -3613,7 +4048,7 @@ impl eframe::App for App {
                     ui.checkbox(&mut show_measure, tr!("Toon het meetgebied in het voorbeeld", "Show the measured area in the preview"));
                     if digital {
                         ui.add_space(4.0);
-                        ui.label(tr!("Een digitale foto heeft geen filmbasis en hoeft niet per film gemeten te worden: de belichting komt uit de camera. Wat de camera als middengrijs mat, komt net onder zone V. Lichter of donkerder zet je met Belichting op het tabblad Adjust.", "A digital photo has no film base and need not be measured per film: the exposure comes from the camera. What the camera measured as middle grey comes out just under zone V. Lighter or darker is set with Exposure on the Adjust tab."));
+                        ui.label(tr!("Een digitale foto heeft geen filmbasis en hoeft niet per film gemeten te worden: de belichting komt uit de camera. Wat de camera als middengrijs mat, komt in zone V. Lichter of donkerder zet je met Belichting op het tabblad Adjust.", "A digital photo has no film base and need not be measured per film: the exposure comes from the camera. What the camera measured as middle grey comes out in zone V. Lighter or darker is set with Exposure on the Adjust tab."));
                     } else {
                     changed |= ui.checkbox(&mut s.mono, tr!("Zwart-wit film: kanalen gelijktrekken op de filmbasis", "Black-and-white film: make the channels agree on the film base"))
                         .on_hover_text(tr!("Zilver is grijs: na aftrek van de filmbasis laten rood, groen en blauw hetzelfde beeld zien. Gelijktrekken maakt het beeld ook in kleur zuiver neutraal (er hoeft geen kleurtemperatuur gekozen te worden) en rustiger (minder ruis van de sensor). Zet het uit voor kleurenfilm.", "Silver is grey: once the film base is taken away, red, green and blue show the same picture. Making them agree makes the picture exactly neutral in colour too (no colour temperature to choose) and quieter (less sensor noise). Turn it off for colour film."))
@@ -3636,6 +4071,11 @@ impl eframe::App for App {
                         ui.label(c.summary());
                         let tone = if c.verdict() == negconvert::scancheck::Verdict::Good { egui::Color32::from_rgb(120, 190, 120) } else { egui::Color32::from_rgb(235, 190, 90) };
                         ui.colored_label(tone, c.advice());
+                    }
+                    if let Some(f) = focus_check {
+                        ui.label(f.summary());
+                        let tone = if f.verdict() == negconvert::focus::Verdict::Sharp { egui::Color32::from_rgb(120, 190, 120) } else { egui::Color32::from_rgb(235, 190, 90) };
+                        ui.colored_label(tone, f.advice());
                     }
                     ui.horizontal(|ui| {
                         if ui.button(tr!("Kies filmbasis in de scan", "Pick the film base on the scan")).clicked() { want_pick = true; }
@@ -3737,18 +4177,57 @@ impl eframe::App for App {
                         ui.add_enabled_ui(mixed, |ui| {
                             ui.add_space(8.0);
                             ui.strong(tr!("Kleurfilter", "Color filter"));
-                            ui.label(egui::RichText::new(tr!("Wat naar de kleur van het filter neigt wordt lichter, het tegenovergestelde donkerder. Grijs blijft grijs.", "What leans to the colour of the filter gets lighter, the opposite darker. Grey stays grey.")).small().weak());
+                            ui.label(egui::RichText::new(tr!("Als een filter voor de lens: de eigen kleur wordt lichter, de tegenovergestelde donkerder. Rood geeft een donkere lucht. Grijs blijft grijs.", "Like a filter on the lens: its own colour gets lighter, the opposite darker. Red gives a dark sky. Grey stays grey.")).small().weak());
                             ui.horizontal_wrapped(|ui| {
-                                for (name, f) in [(tr!("Geen", "None"), [0.0, 0.0, 0.0]), (tr!("Geel", "Yellow"), [0.0, 0.0, -60.0]), (tr!("Oranje", "Orange"), [55.0, 0.0, -75.0]), (tr!("Rood", "Red"), [100.0, 0.0, -60.0]), (tr!("Groen", "Green"), [0.0, -70.0, 0.0]), (tr!("Blauw", "Blue"), [0.0, 0.0, 80.0])] {
-                                    if ui.selectable_label(s.filter == f, name).clicked() && s.filter != f { s.filter = f; changed = true; }
+                                let off = s.filter_strength <= 0.0;
+                                if ui.selectable_label(off, tr!("Geen", "None")).clicked() && (!off || s.filter_light != 0.0) { (s.filter_strength, s.filter_light) = (0.0, 0.0); changed = true; }
+                                for (name, hue) in negconvert::digitaal::filters() {
+                                    let on = !off && s.filter_hue == hue;
+                                    if ui.selectable_label(on, name).clicked() && !on { (s.filter_hue, s.filter_strength, s.filter_light) = (hue, 100.0, 0.0); changed = true; }
                                 }
                             });
-                            changed |= slider(ui, tr!("Cyaan (−) / rood (+)", "Cyan (−) / red (+)"), &mut s.filter[0], -100.0..=100.0);
-                            changed |= slider(ui, tr!("Groen (−) / magenta (+)", "Green (−) / magenta (+)"), &mut s.filter[1], -100.0..=100.0);
-                            changed |= slider(ui, tr!("Geel (−) / blauw (+)", "Yellow (−) / blue (+)"), &mut s.filter[2], -100.0..=100.0);
+                            changed |= filter_wheel(ui, &mut s.filter_hue, &mut s.filter_strength, &mut s.filter_light);
+                            ui.label(egui::RichText::new(tr!("Kies een kleur op het wiel. Verder van het midden is een sterker filter, dubbelklik is geen filter.", "Pick a colour on the wheel. Further from the middle is a stronger filter, a double click is no filter.")).small().weak());
+                            let round: Vec<egui::Color32> = (0..=6).map(|i| hue_colour(i as f32 * 60.0)).collect();
+                            changed |= colour_slider(ui, tr!("Kleurtoon", "Hue"), &mut s.filter_hue, 0.0..=360.0, &round);
+                            let own = hue_colour(s.filter_hue);
+                            changed |= colour_slider(ui, tr!("Verzadiging", "Saturation"), &mut s.filter_strength, 0.0..=100.0, &[egui::Color32::from_gray(160), own]);
+                            changed |= colour_slider(ui, tr!("Luminantie", "Luminance"), &mut s.filter_light, -100.0..=100.0, &[egui::Color32::BLACK, own, egui::Color32::WHITE]);
+                            ui.add_space(8.0);
+                            ui.strong(tr!("Per kleur lichter of donkerder", "Each colour lighter or darker"));
+                            if picking_colour {
+                                ui.colored_label(ACCENT, tr!("Houd de muisknop in op een kleur in de foto en sleep: omhoog wordt die kleur lichter, omlaag donkerder.", "Hold the mouse button on a colour in the photo and drag: up makes that colour lighter, down darker."));
+                                if ui.button(tr!("Klaar", "Done")).clicked() { want_colour = Some(false); }
+                            } else if ui.button(tr!("Sleep in de foto", "Drag in the photo")).clicked() { want_colour = Some(true); }
+                            for (i, name) in negconvert::digitaal::colour_names().into_iter().enumerate() {
+                                changed |= slider(ui, name, &mut s.mix[i], -100.0..=100.0);
+                            }
+                            if s.mix != [0.0; 8] && ui.button(tr!("Kleuren terug op 0", "Colours back to 0")).clicked() { s.mix = [0.0; 8]; changed = true; }
                         });
                     }
                     if on_tone && section_header(ui, &mut sections, "toon", tr!("Toon en licht", "Tone and light")) {
+                    // the looks of three photographers, one at a time: a click on another one turns the first off, a click on the one that is on turns it off
+                    let looks = [s.salgado > 0.0, s.mccullin > 0.0, s.adams > 0.0];
+                    ui.horizontal(|ui| {
+                        for (i, name) in ["Salgado", "McCullin", "Adams"].into_iter().enumerate() {
+                            if ui.add(egui::Button::new(name).selected(looks[i]).min_size(egui::vec2(110.0, 32.0))).clicked() {
+                                (s.salgado, s.mccullin, s.adams) = (0.0, 0.0, 0.0);
+                                if !looks[i] { match i { 0 => s.salgado = 100.0, 1 => s.mccullin = 100.0, _ => s.adams = 100.0 } }
+                                changed = true;
+                            }
+                        }
+                    });
+                    ui.label(egui::RichText::new(match looks {
+                        [true, ..] => tr!("Salgado: schaduwen en middentonen zo donker als in Amazônia van Sebastião Salgado. De lichten blijven staan.", "Salgado: shadows and midtones as dark as in Sebastião Salgado's Amazônia. The highlights stay as they are."),
+                        [_, true, _] => tr!("McCullin: het hele beeld veel donkerder, zoals in The Landscape van Don McCullin: zware schaduwen en middentonen, en alleen de kleine lichten blijven helder.", "McCullin: the whole picture much darker, as in Don McCullin's The Landscape: heavy shadows and midtones, and only the small lights stay bright."),
+                        [_, _, true] => tr!("Adams: de afdruk van Ansel Adams, met zijn doka-werk: zachte S-curve, schaduwen open (dodge), grote lichte vlakken vastgehouden en de lucht en de randen ingebrand (burn), meer lokaal contrast. Het brandt de lucht in van de bovenkant van het beeld af.", "Adams: Ansel Adams' print with his darkroom work: a gentle S-curve, the shadows opened (dodge), large light areas held back and the sky and the edges burnt in (burn), more local contrast. The sky is burnt in from the top of the picture."),
+                        _ => tr!("Kies een look: Salgado, McCullin (veel donkerder) of Adams (veel dodge en burn).", "Pick a look: Salgado, McCullin (much darker) or Adams (a lot of dodging and burning)."),
+                    }).small().weak());
+                    // (not down to 0: the slider would be gone while it is dragged)
+                    if looks[0] { changed |= slider_d(ui, tr!("Sterkte van Salgado (%)", "Strength of Salgado (%)"), &mut s.salgado, 5.0..=100.0, 100.0); }
+                    if looks[1] { changed |= slider_d(ui, tr!("Sterkte van McCullin (%)", "Strength of McCullin (%)"), &mut s.mccullin, 5.0..=100.0, 100.0); }
+                    if looks[2] { changed |= slider_d(ui, tr!("Sterkte van Adams (%)", "Strength of Adams (%)"), &mut s.adams, 5.0..=100.0, 100.0); }
+                    ui.add_space(8.0);
                     ui.label(tr!("Tooncurve (Tone Profile)", "Tone curve (Tone Profile)"));
                     // without a profile (saved before Multigrade was the start) it is Linear + Gamma
                     let current = tone_title(s.tone.as_deref().unwrap_or("linear_gamma"));
@@ -3811,18 +4290,24 @@ impl eframe::App for App {
                     if s.zones.iter().any(|v| *v != 0.0) && ui.button(tr!("Zones terug op 0", "Zones back to 0")).clicked() { s.zones = [0.0; 11]; changed = true; }
                     }
                     if on_tone && section_header(ui, &mut sections, "effecten", tr!("Haze, texture en clarity", "Haze, texture and clarity")) {
+                    { let mut on = loupe_on; if ui.checkbox(&mut on, tr!("Vergrootglas op 100 % (sleep het kader of het venster)", "Loupe at 100 % (drag the frame or the window)")).on_hover_text(tr!("Laat een stukje van het beeld op ware grootte zien (een pixel van de scan is een pixel van het scherm) en werkt het bij terwijl je een schuif van detail sleept: alleen dat stukje wordt berekend, het hele beeld volgt als je loslaat. Het stukje laat haze, de inbranding van Adams en burn & dodge weg.", "Shows a piece of the picture at full size (one pixel of the scan is one pixel of the screen) and updates it while you drag a detail slider: only that piece is worked out, the whole picture follows when you let go. The piece leaves out haze, the burning-in of Adams and burn & dodge.")).changed() { want_loupe = Some(on); } }
+                    FINE_SECTION.store(true, Ordering::Relaxed);
                     changed |= slider(ui, tr!("Haze (+ haalt nevel weg, − voegt toe)", "Haze (+ removes haze, − adds it)"), &mut s.haze, -100.0..=100.0);
                     changed |= slider(ui, tr!("Texture (+ fijn detail, − gladder)", "Texture (+ fine detail, − smoother)"), &mut s.texture, -100.0..=100.0);
                     changed |= slider(ui, tr!("Clarity (+ lokaal contrast, − zachter)", "Clarity (+ local contrast, − softer)"), &mut s.clarity, -100.0..=100.0);
                     changed |= slider_d(ui, tr!("Korrel sparen bij texture en clarity (%)", "Spare grain with texture and clarity (%)"), &mut s.grain_spare, 0.0..=100.0, 0.0);
+                    FINE_SECTION.store(false, Ordering::Relaxed);
                     }
                     if on_tone && section_header(ui, &mut sections, "detail", tr!("Detail: lokaal contrast en verscherpen", "Detail: local contrast and sharpening")) {
+                    { let mut on = loupe_on; if ui.checkbox(&mut on, tr!("Vergrootglas op 100 % (sleep het kader of het venster)", "Loupe at 100 % (drag the frame or the window)")).on_hover_text(tr!("Laat een stukje van het beeld op ware grootte zien (een pixel van de scan is een pixel van het scherm) en werkt het bij terwijl je een schuif van detail sleept: alleen dat stukje wordt berekend, het hele beeld volgt als je loslaat. Het stukje laat haze, de inbranding van Adams en burn & dodge weg.", "Shows a piece of the picture at full size (one pixel of the scan is one pixel of the screen) and updates it while you drag a detail slider: only that piece is worked out, the whole picture follows when you let go. The piece leaves out haze, the burning-in of Adams and burn & dodge.")).changed() { want_loupe = Some(on); } }
+                    FINE_SECTION.store(true, Ordering::Relaxed);
                     changed |= slider(ui, tr!("Lokaal contrast (min = zachter)", "Local contrast (minus = softer)"), &mut s.local_contrast, -100.0..=100.0);
                     changed |= slider_d(ui, tr!("Straal lokaal contrast (% van de lange zijde)", "Radius of local contrast (% of the long side)"), &mut s.local_radius, 0.1..=10.0, 1.0);
                     changed |= slider(ui, tr!("Verscherpen (%)", "Sharpening (%)"), &mut s.sharpen, 0.0..=300.0);
                     changed |= slider_d(ui, tr!("Straal verscherpen (pixels van het volle formaat)", "Sharpening radius (pixels at full size)"), &mut s.sharpen_radius, 0.3..=5.0, 1.0);
                     changed |= slider_d(ui, tr!("Detail (laag = geen halo's langs harde randen)", "Detail (low = no halos along hard edges)"), &mut s.sharpen_detail, 0.0..=100.0, 25.0);
                     changed |= slider_d(ui, tr!("Masker (vlakke delen en korrel sparen)", "Masking (spare flat areas and grain)"), &mut s.sharpen_masking, 0.0..=100.0, 0.0);
+                    FINE_SECTION.store(false, Ordering::Relaxed);
                     }
                     // back to the beginning: this picture, or the whole film (asked first, and it can be undone)
                     if on_frame || on_conv {
@@ -3850,7 +4335,9 @@ impl eframe::App for App {
 
                     }
                 }
-                if let Some(on) = want_white { self.pick_white = on; if on { new_view = Some(View::Result); } }
+                if let Some(on) = want_white { self.pick_white = on; if on { (self.pick_colour, self.colour_drag) = (false, None); new_view = Some(View::Result); } }
+                if let Some(on) = want_colour { (self.pick_colour, self.colour_drag) = (on, None); if on { self.pick_white = false; new_view = Some(View::Result); } }
+                if let Some(on) = want_loupe { self.loupe_on = on; self.loupe_tex = None; if on { self.request_loupe_only(); } }
                 self.lens_filter = lens_filter;
                 self.flat_new_name = flat_new_name;
                 self.flat_delete_ask = flat_delete_ask;
@@ -4042,7 +4529,11 @@ impl eframe::App for App {
         if let Some(v) = new_view { self.set_view(v); }
         if let Some(i) = select { self.select_negative(&ctx, i); }
         // the converted result follows every change; the scan view only needs a new look when the area is set again
-        if (changed && self.view == View::Result) || (crop_changed && self.view == View::Result) { self.request_preview(); }
+        // while a tone slider is dragged the picture follows it as a quick preview of a fraction of the work (not zoomed in, where it
+        // would look soft); when the slider is let go the full one is asked for
+        let (held, fine_held) = (SLIDER_HELD.swap(false, Ordering::Relaxed), FINE_HELD.swap(false, Ordering::Relaxed));
+        let moved = std::mem::take(&mut self.simdrag_moved);
+        self.follow_change(changed || moved, crop_changed, held, fine_held);
         // in the scan view a hand-made area is drawn from the settings; an automatic one is found again when what decides it changed
         // (also when nothing changed here and nothing is on its way: the area is never left unknown for good; not after a failure,
         // which would only be asked for again and again)
@@ -4117,6 +4608,19 @@ fn stroke_points(last: Option<(f32, f32)>, to: (f32, f32), step: f32) -> (Vec<(f
     (out, Some(at))
 }
 
+
+#[cfg(test)]
+mod wheel_tests {
+    #[test]
+    fn the_wheel_has_red_to_the_right_green_at_the_top_and_no_filter_in_the_middle() {
+        let at = |x: f32, y: f32| super::wheel_at(egui::vec2(x, y), 100.0, 42.0);
+        assert_eq!(at(100.0, 0.0), (0.0, 100.0));
+        assert_eq!(at(0.0, -50.0), (90.0, 50.0));
+        assert_eq!(at(-100.0, 0.0), (180.0, 100.0));
+        assert_eq!(at(0.0, 300.0), (270.0, 100.0), "beyond the rim it stays at the rim");
+        assert_eq!(at(2.0, 1.0), (42.0, 0.0));
+    }
+}
 
 #[cfg(test)]
 mod tests {

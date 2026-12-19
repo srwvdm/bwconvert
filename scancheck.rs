@@ -122,18 +122,22 @@ impl ScanCheck {
     }
 }
 
-/// Checks a scan, with the cut-out made of it (the film base in it, and where the picture lies). `None` when no film base is known.
-pub fn check(scan: &Scan, cut: &Cutout<'_>, s: &Settings) -> Option<ScanCheck> {
-    let base = s.film_base.or(cut.base).filter(|b| b.iter().all(|v| v.is_finite() && *v > 0.0))?;
-    // the picture area (the film's black edge on its border stays out), as the axis-aligned box of the frame, a little smaller
-    let (x0, x1, y0, y1) = match cut.geom {
+/// The picture area of a scan (the film's black edge on its border stays out), as the axis-aligned box (x0, x1, y0, y1) of the frame, a little smaller.
+pub(crate) fn picture_box(scan: &Scan, cut: &Cutout<'_>) -> (usize, usize, usize, usize) {
+    match cut.geom {
         Some(g) => {
             let (hw, hh) = (g.cw * 0.5 * 0.96, g.ch * 0.5 * 0.96);
             let (ex, ey) = (hw * g.theta.cos().abs() + hh * g.theta.sin().abs(), hw * g.theta.sin().abs() + hh * g.theta.cos().abs());
             (((g.cx - ex).max(0.0)) as usize, ((g.cx + ex).min(scan.w as f32 - 1.0)) as usize, ((g.cy - ey).max(0.0)) as usize, ((g.cy + ey).min(scan.h as f32 - 1.0)) as usize)
         }
         None => (0, scan.w.saturating_sub(1), 0, scan.h.saturating_sub(1)),
-    };
+    }
+}
+
+/// Checks a scan, with the cut-out made of it (the film base in it, and where the picture lies). `None` when no film base is known.
+pub fn check(scan: &Scan, cut: &Cutout<'_>, s: &Settings) -> Option<ScanCheck> {
+    let base = s.film_base.or(cut.base).filter(|b| b.iter().all(|v| v.is_finite() && *v > 0.0))?;
+    let (x0, x1, y0, y1) = picture_box(scan, cut);
     let step = (((x1.saturating_sub(x0)) * (y1.saturating_sub(y0))) as f32 / 4_000_000.0).sqrt().ceil().max(1.0) as usize;
     let (mut full, mut n) = (0usize, 0usize);
     for y in (y0..=y1).step_by(step) {
@@ -144,11 +148,22 @@ pub fn check(scan: &Scan, cut: &Cutout<'_>, s: &Settings) -> Option<ScanCheck> {
     Some(ScanCheck { base, clipped: if n == 0 { 0.0 } else { full as f32 / n as f32 }, exposure: scan.meta.exposure_time })
 }
 
+/// What to say when no film base is known.
+fn no_base() -> String { crate::tr!("de filmbasis is niet bekend: kies hem eerst, of laat het kader met blanke film rond het beeld vinden", "the film base is not known: pick it first, or let the frame with clear film round the picture be found").into() }
+
 /// Reads a file and checks it (as the settings say it is cut out).
 pub fn check_file(path: &std::path::Path, s: &Settings) -> Result<ScanCheck, String> {
     let scan = crate::load_with(path, s)?;
     let cut = crate::cutout(&scan, s)?;
-    check(&scan, &cut, s).ok_or_else(|| crate::tr!("de filmbasis is niet bekend: kies hem eerst, of laat het kader met blanke film rond het beeld vinden", "the film base is not known: pick it first, or let the frame with clear film round the picture be found").into())
+    check(&scan, &cut, s).ok_or_else(no_base)
+}
+
+/// Reads a file once and checks both how it was exposed and whether it is in focus (the second is `None` when the picture has no sharp edge to judge by).
+pub fn check_file_and_focus(path: &std::path::Path, s: &Settings) -> Result<(ScanCheck, Option<crate::focus::FocusCheck>), String> {
+    let scan = crate::load_with(path, s)?;
+    let cut = crate::cutout(&scan, s)?;
+    let exposure = check(&scan, &cut, s).ok_or_else(no_base)?;
+    Ok((exposure, crate::focus::check(&scan, &cut, s)))
 }
 
 #[cfg(test)]

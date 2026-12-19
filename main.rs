@@ -11,7 +11,8 @@ const USAGE: &str = "bwconvert BESTAND|MAP... [--noflip] [--rotate90|180|270] [-
   --right      rechter negatief van een strook met twee negatieven (het complete)
   --digitaal   het zijn digitale foto's en geen negatieven (een map die in het venster op Digitaal staat heeft dit niet nodig), met:
     --ontwikkeling N  zachter (-) of harder (+) ontwikkeld, -100..100   --grijs-uit oog|pan|rood|groen|blauw  waar het grijs uit komt (rood, groen, blauw: alleen die pixels van de sensor)
-    --witbalans camera|daglicht|bewolkt|schaduw|gloeilamp|tl|KELVIN[,TINT]   --filter R,M,B  kleurfilter: cyaan-rood, groen-magenta, geel-blauw, elk -100..100
+    --witbalans camera|daglicht|bewolkt|schaduw|gloeilamp|tl|KELVIN[,TINT]   --filter geel|oranje|rood|groen|blauw|TINT,STERKTE[,LUMINANTIE]  kleurfilter (tint in graden, 0 = rood; sterkte 0..100; luminantie maakt die kleur lichter of donkerder, -100..100)
+    --kleuren R,O,G,G,A,B,P,M  rood, oranje, geel, groen, aqua, blauw, paars en magenta lichter (+) of donkerder (-), elk -100..100
   --instellingen  gebruik per negatief de instellingen die in het venster zijn bewaard (negconvert-instellingen.json)
   --gradatie G  zwart-wit harder of zachter: 00, 0, 0.5 ... 5 (standaard 2). Bij Multigrade (de standaard) de gradatie van het papier, bij --tone linear_gamma rond het midden van het beeld
   --tone NAAM  tooncurve (standaard multigrade; ook lab_standard, lab_soft, lab_hard, cinematic, linear, linear_gamma, ...); --papiergamma zonder --tone kiest linear_gamma
@@ -19,13 +20,16 @@ const USAGE: &str = "bwconvert BESTAND|MAP... [--noflip] [--rotate90|180|270] [-
   --kleurfout  kleurzomen van de scanlens verwijderen (standaard aan)
   --lichtveld NAAM  de ongelijkmatigheid van het licht (en de vignettering) corrigeren met een bewaard lichtveld (zie hieronder); met --instellingen het lichtveld dat in het venster voor de film is gekozen   --geenlichtveld  uit
   --geenlens / --geenkleurfout  deze correcties uitzetten
-  scancontrole BESTAND|MAP...  [--filmbasis R,G,B] [--lichtveld NAAM]: is het negatief goed belicht gescand? Zegt hoe licht de filmbasis is, of er vol is in het beeld, en hoeveel stops langer of korter (en hoeveel minder ruis dat geeft)
+  scancontrole BESTAND|MAP...  [--filmbasis R,G,B] [--lichtveld NAAM]: is het negatief goed belicht gescand? Zegt hoe licht de filmbasis is, of er vol is in het beeld, en hoeveel stops langer of korter (en hoeveel minder ruis dat geeft); en of de scan scherp is (hoe breed de randen zijn, over het beeld en op de scherpste plekken: tot 1,8 pixels op de scherpste plekken of tot 2,3 pixels over het beeld is scherp)
   --papierzacht X  zachte aanloop van het papier in de lichten, 0..1 (standaard 0 = de symmetrische curve van voorheen); de gradatie blijft, de middentoon verschuift een beetje (met zwart en wit vast wordt hij iets lichter)
   --trapezium  met een lichtveld (--lichtveld) ook het trapezium rechtzetten dat de randen van het venster in de opname van het licht laten zien (camera niet haaks op de houder); standaard uit; --geentrapezium zet het uit
   --geenmono   de kanalen van de scan NIET gelijktrekken (standaard wel, voor zwart-wit film: dan is het beeld ook in kleur zuiver neutraal en rustiger); --mono zet het weer aan, voor kleurenfilm uitzetten
   --border PROCENT  rand die niet meetelt bij het meten (standaard 3)   --presat 1..5  verzadiging voor de curve
   --filmbasis R,G,B  de blanke film (filmbasis, de zwartpunt) met de hand, lineaire scanwaarden; met --instellingen gebruikt het de filmbasis die in het venster voor de film is gekozen
   --formaat NAAM  het filmformaat (135, 6x4,5, 6x6, 6x7, 6x9, 4x5): een kader dat een paar procent afwijkt krijgt de vorm; met --instellingen het formaat uit het tabblad Film
+  --salgado N  schaduwen en middentonen zo donker als in Salgado's Amazônia, de lichten blijven staan, 0..100 (standaard 0 = uit)
+  --mccullin N  het hele beeld veel donkerder, zoals in Don McCullins The Landscape (donkerder dan Salgado, de kleine lichten blijven helder), 0..100 (standaard 0 = uit)
+  --adams N  de afdruk van Ansel Adams: zachte S-curve, schaduwen open, grote lichte vlakken vastgehouden, lucht en randen ingebrand, meer lokaal contrast, 0..100 (standaard 0 = uit)
   --zwartniveau N  het donkerste van het beeld voor de printer, 0-255 (standaard 14; 0 laat zuiver zwart toe)
   --lokaalcontrast N  lokaal contrast van het resultaat, -100..100 (standaard 0 = uit; min maakt zachter)   --lokaalstraal P  straal in % van de lange zijde, 0,1-10 (standaard 1)
   --verscherpen N  verscherpen van het resultaat, 0-300 % (standaard 0 = uit)   --verscherpstraal P  straal in pixels van het volle formaat, 0,3-5 (standaard 1)
@@ -150,15 +154,22 @@ fn scancontrole(args: Vec<String>) {
         }
     }
     if files.is_empty() { die("scancontrole: geef een negatief (DNG, ARW of RW2) of een map"); }
-    let mut worst = 0usize;
+    let (mut worst, mut soft) = (0usize, 0usize);
     for f in &files {
         let name = f.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        match negconvert::scancheck::check_file(f, &s) {
-            Ok(c) => { if c.verdict() != negconvert::scancheck::Verdict::Good { worst += 1; } println!("{name}: {}\n    {}", c.summary(), c.advice()); }
+        match negconvert::scancheck::check_file_and_focus(f, &s) {
+            Ok((c, focus)) => {
+                if c.verdict() != negconvert::scancheck::Verdict::Good { worst += 1; }
+                println!("{name}: {}\n    {}", c.summary(), c.advice());
+                match focus {
+                    Some(k) => { if k.verdict() != negconvert::focus::Verdict::Sharp { soft += 1; } println!("    {}\n    {}", k.summary(), k.advice()); }
+                    None => println!("    {}", negconvert::tr!("Scherpte: niet te beoordelen (te weinig scherpe randen in het beeld).", "Sharpness: can not be judged (too few sharp edges in the picture).")),
+                }
+            }
             Err(e) => println!("{name}: {e}"),
         }
     }
-    if files.len() > 1 { println!("{} van {} negatieven vragen om een andere belichting", worst, files.len()); }
+    if files.len() > 1 { println!("{} van {} negatieven vragen om een andere belichting, {} zijn niet (zeker) scherp", worst, files.len(), soft); }
 }
 
 /// `bwconvert contactvel MAP`: the negatives or photos of a folder, converted with their saved settings, side by side on a PDF to print.
@@ -223,14 +234,24 @@ fn main() {
                 s.grey_from = match args.next().as_deref() { Some("oog") => G::Eye, Some("pan") => G::Pan, Some("rood") => G::Red, Some("groen") => G::Green, Some("blauw") => G::Blue, _ => die("--grijs-uit: oog, pan, rood, groen of blauw") };
             }
             "--filter" => {
-                let v = args.next().unwrap_or_else(|| die("--filter mist drie getallen"));
+                let v = args.next().unwrap_or_else(|| die("--filter mist een kleur, bijvoorbeeld rood"));
+                let named = [("geel", 58.0), ("oranje", 30.0), ("rood", 0.0), ("groen", 120.0), ("blauw", 225.0)].iter().find(|(n, _)| *n == v).map(|(_, hue)| vec![*hue, 100.0]);
+                let n = named.unwrap_or_else(|| v.split(',').map(|x| x.trim().parse::<f32>().unwrap_or(f32::NAN)).collect());
+                if !(2..=3).contains(&n.len()) || n.iter().any(|x| !x.is_finite()) { die("--filter: geel, oranje, rood, groen, blauw, of TINT,STERKTE[,LUMINANTIE] (bijvoorbeeld 30,70)"); }
+                (s.filter_hue, s.filter_strength, s.filter_light) = (n[0].rem_euclid(360.0), n[1].clamp(0.0, 100.0), n.get(2).copied().unwrap_or(0.0).clamp(-100.0, 100.0));
+            }
+            "--kleuren" => {
+                let v = args.next().unwrap_or_else(|| die("--kleuren mist acht getallen"));
                 let n: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
-                if n.len() != 3 { die("--filter: drie getallen van -100 tot 100, bijvoorbeeld 60,0,-40 (cyaan-rood, groen-magenta, geel-blauw)"); }
-                s.filter = [n[0], n[1], n[2]].map(|x| x.clamp(-100.0, 100.0));
+                if n.len() != 8 { die("--kleuren: acht getallen van -100 tot 100: rood, oranje, geel, groen, aqua, blauw, paars, magenta"); }
+                s.mix = std::array::from_fn(|i| n[i].clamp(-100.0, 100.0));
             }
             "--noflip" => s.flip = false, "--rotate90" => s.rot = 1, "--rotate180" => s.rot = 2, "--rotate270" => s.rot = 3,
             "--gray" => s.gray = true, "--color" => die("kleuruitvoer is eruit: dit programma maakt zwart-wit (voor kleur is er NegPy)"), "--right" => s.right = true, "--force" => force = true, "--instellingen" => saved = true,
             "--darks" => s.darks = number(&mut args, "--darks"),
+            "--salgado" => s.salgado = number(&mut args, "--salgado").clamp(0.0, 100.0),
+            "--mccullin" => s.mccullin = number(&mut args, "--mccullin").clamp(0.0, 100.0),
+            "--adams" => s.adams = number(&mut args, "--adams").clamp(0.0, 100.0),
             "--dust" => s.dust = Some(number(&mut args, "--dust").clamp(0.0, 100.0)),
             "--vlak" => s.dodge_layers = false,
             "--tiff" => s.tiff = true,

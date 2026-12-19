@@ -29,5 +29,7 @@ craft-psd = { workspace = true }
 # the TIFF writer (8/16-bit, grey or RGB, Deflate); without the AVIF encoder, which is not needed here
 lightcraft-codecs = { path = "../../crates/codecs", default-features = false, features = ["jxl", "parallel"] }
 zune-jpeg = "0.5"
+# Deflate for the strips of the TIFF, which are compressed on all cores (tiffpar.rs)
+miniz_oxide = { workspace = true }
 # the text on a contact sheet
 ab_glyph = { workspace = true }

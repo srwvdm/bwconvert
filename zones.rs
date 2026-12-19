@@ -320,6 +320,65 @@ pub fn contrast_curve(extra: f32) -> Option<Vec<f32>> {
     }).collect())
 }
 
+/// Shadows and midtones as dark as in Sebastião Salgado's *Amazônia*, with the highlights where they were, as a curve over the
+/// display-encoded lightness (a lookup table, like [`zone_curve`]). `strength` is 0..100; None for 0. The points come from laying how the
+/// tones of photos from the book are spread next to those of digital photos converted here: the lights of the two are as light, the
+/// lower half of his lies about a zone deeper.
+pub fn salgado_curve(strength: f32) -> Option<Vec<f32>> {
+    // where a lightness (of 255) goes at full strength; from 205 up nothing changes
+    const TO: [(f32, f32); 10] = [(0.0, 0.0), (23.0, 15.0), (44.0, 29.0), (65.0, 42.0), (106.0, 82.0), (140.0, 119.0), (162.0, 148.0), (188.0, 186.0), (205.0, 205.0), (255.0, 255.0)];
+    look_curve(strength, &TO, true)
+}
+
+/// Don McCullin's landscapes (*The Landscape*): a good deal darker than Salgado's, through the whole range. Thirty-odd thumbnails of
+/// the book's pictures were measured: the median grey lies near 65 of 255 (a plain conversion here: 120 to 126), the lower quarter near
+/// 25 to 50, the deepest shadows are heavy but not shut (the first percentile 5 to 25), and the lights are few and small (water, a
+/// path, a break in the clouds): even the 98th percentile mostly lies at 160 to 230. So the whole picture sinks, middle grey 120 goes to
+/// about 66 (Salgado: 98), and what is light keeps its place at the top, in a steep rise, so the small lights still shine. The very
+/// top is not touched: the white of the paper stays. `strength` is 0..100; None for 0.
+pub fn mccullin_curve(strength: f32) -> Option<Vec<f32>> {
+    const TO: [(f32, f32); 11] = [(0.0, 0.0), (23.0, 10.0), (44.0, 19.0), (65.0, 29.0), (106.0, 55.0), (140.0, 82.0), (162.0, 106.0), (188.0, 142.0), (205.0, 164.0), (230.0, 208.0), (255.0, 255.0)];
+    look_curve(strength, &TO, false)
+}
+
+/// The global half of Ansel Adams' print: a gentle S, with deep blacks below the middle and luminous whites above it, and the very top
+/// kept clean. The other half (the dodging and burning he did all over the picture) cannot be a curve: see `effects::adams_delta`.
+/// `strength` is 0..100; None for 0.
+pub fn adams_curve(strength: f32) -> Option<Vec<f32>> {
+    const TO: [(f32, f32); 11] = [(0.0, 0.0), (23.0, 17.0), (44.0, 36.0), (65.0, 55.0), (106.0, 98.0), (140.0, 138.0), (162.0, 164.0), (188.0, 198.0), (205.0, 217.0), (230.0, 241.0), (255.0, 255.0)];
+    look_curve(strength, &TO, false)
+}
+
+/// A look as a curve: the lightness `x` of 255 goes to `y` at the points `to` (in rising order of x, from (0, 0) to (255, 255)), and
+/// `strength` (0..100) takes that part of the way from the plain picture; `flat_top`: the last two points lie on the plain line and
+/// join it smoothly. A lookup table like [`zone_curve`]; None for no strength.
+fn look_curve(strength: f32, to: &[(f32, f32)], flat_top: bool) -> Option<Vec<f32>> {
+    if !strength.is_finite() || strength < 0.5 { return None; }
+    let k = strength.min(100.0) / 100.0;
+    // a monotone cubic through the points (Fritsch and Carlson): no corners, and no tone turns back
+    let n = to.len();
+    let step: Vec<f32> = to.windows(2).map(|p| (p[1].1 - p[0].1) / (p[1].0 - p[0].0)).collect();
+    let mut slope = vec![step[0]; n];
+    for i in 1..n - 1 {
+        let (before, after) = (to[i].0 - to[i - 1].0, to[i + 1].0 - to[i].0);
+        let (a, b) = (2.0 * after + before, after + 2.0 * before);
+        slope[i] = (a + b) / (a / step[i - 1] + b / step[i]);
+    }
+    // Salgado leaves everything from 205 up as it was: the last two points join the plain line (slope 1); a look that moves the top
+    // as well keeps the slope its points give and only runs out along the last step
+    if flat_top { (slope[n - 2], slope[n - 1]) = (1.0, 1.0); } else { slope[n - 1] = step[n - 2]; }
+    const N: usize = 4096;
+    Some((0..N).map(|i| {
+        let v = i as f32 / (N - 1) as f32;
+        let x = v * 255.0;
+        let s = to.windows(2).position(|p| x <= p[1].0).unwrap_or(n - 2);
+        let ((x0, y0), (x1, y1)) = (to[s], to[s + 1]);
+        let (h, t) = (x1 - x0, (x - x0) / (x1 - x0));
+        let y = (2.0 * t * t * t - 3.0 * t * t + 1.0) * y0 + (t * t * t - 2.0 * t * t + t) * h * slope[s] + (3.0 * t * t - 2.0 * t * t * t) * y1 + (t * t * t - t * t) * h * slope[s + 1];
+        v + k * (y / 255.0 - v)
+    }).collect())
+}
+
 /// Two lookup tables one after the other (`first`, then `then`) as one; either may be absent.
 pub fn compose_curves(first: Option<Vec<f32>>, then: Option<Vec<f32>>) -> Option<Vec<f32>> {
     match (first, then) {
@@ -346,6 +405,48 @@ pub fn gamma_curve(gamma: f32) -> Option<Vec<f32>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn salgado_darkens_shadows_and_midtones_and_leaves_the_highlights() {
+        assert!(salgado_curve(0.0).is_none());
+        let at = |lut: &[f32], v: f32| curve_at(lut, v / 255.0) * 255.0;
+        let full = salgado_curve(100.0).unwrap();
+        for (from, to) in [(44.0, 29.0), (65.0, 42.0), (106.0, 82.0), (188.0, 186.0)] { assert!((at(&full, from) - to).abs() < 0.5, "{from} becomes {}", at(&full, from)); }
+        for v in [0.0, 206.0, 230.0, 255.0] { assert!((at(&full, v) - v).abs() < 0.2, "{v} stays"); }
+        assert!(full.windows(2).all(|p| p[1] >= p[0]), "no tone turns back");
+        let half = salgado_curve(50.0).unwrap();
+        assert!((at(&half, 106.0) - 94.0).abs() < 0.6, "half the strength is halfway");
+    }
+
+    #[test]
+    fn mccullin_sinks_the_whole_picture_far_below_salgado_and_keeps_the_ends() {
+        assert!(mccullin_curve(0.0).is_none());
+        let at = |lut: &[f32], v: f32| curve_at(lut, v / 255.0) * 255.0;
+        let (m, s) = (mccullin_curve(100.0).unwrap(), salgado_curve(100.0).unwrap());
+        for (from, to) in [(65.0, 29.0), (106.0, 55.0), (188.0, 142.0), (230.0, 208.0)] { assert!((at(&m, from) - to).abs() < 0.6, "{from} becomes {}", at(&m, from)); }
+        // a plain middle grey of 120 goes to about 66 (Salgado: 98)
+        assert!((at(&m, 120.0) - 66.0).abs() < 3.0, "{}", at(&m, 120.0));
+        assert!(at(&s, 120.0) - at(&m, 120.0) > 25.0);
+        // darker than Salgado from the shadows up to the lights, and darker than the plain picture everywhere inside
+        for v in (30..=240).step_by(10) { assert!(at(&m, v as f32) < at(&s, v as f32) - 1.0, "{v}: {} against {}", at(&m, v as f32), at(&s, v as f32)); }
+        for v in [0.0, 255.0] { assert!((at(&m, v) - v).abs() < 0.2, "{v} stays"); }
+        assert!(m.windows(2).all(|p| p[1] >= p[0]), "no tone turns back");
+        // the lights keep rising steeply: the small lights still shine
+        assert!(at(&m, 250.0) - at(&m, 230.0) > 20.0);
+    }
+
+    #[test]
+    fn adams_is_a_gentle_s_with_the_ends_in_place() {
+        assert!(adams_curve(0.0).is_none());
+        let at = |lut: &[f32], v: f32| curve_at(lut, v / 255.0) * 255.0;
+        let full = adams_curve(100.0).unwrap();
+        for (from, to) in [(44.0, 36.0), (65.0, 55.0), (188.0, 198.0), (205.0, 217.0)] { assert!((at(&full, from) - to).abs() < 0.6, "{from} becomes {}", at(&full, from)); }
+        for v in [0.0, 255.0] { assert!((at(&full, v) - v).abs() < 0.2, "{v} stays"); }
+        assert!(at(&full, 100.0) < 100.0 && at(&full, 200.0) > 200.0, "darker below the middle, lighter above");
+        assert!(full.windows(2).all(|p| p[1] >= p[0]), "no tone turns back");
+        let half = adams_curve(50.0).unwrap();
+        assert!((at(&half, 65.0) - 60.0).abs() < 0.6, "half the strength is halfway");
+    }
 
     #[test]
     fn middle_grey_is_zone_five_and_the_ends_are_zero_and_ten() {

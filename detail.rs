@@ -120,13 +120,16 @@ fn to_16(v: f32) -> u16 { (v.clamp(0.0, 1.0) * 65535.0 + 0.5) as u16 }
 /// * Sharpening: `sharpen` (0..300 %) at `sharpen_radius` pixels of the full-size picture; `sharpen_detail` (0..100) is how
 ///   much of a strong edge's overshoot is allowed (low = no halos), `sharpen_masking` (0..100) how much flat areas are spared.
 ///   Sharpening is judged at full size: on a reduced preview a radius under 0.4 pixel is left out.
-pub fn apply(px: &mut [[u16; 3]], w: usize, h: usize, step: usize, gray: bool, s: &Settings) {
+pub fn apply(px: &mut [[u16; 3]], w: usize, h: usize, step: usize, gray: bool, s: &Settings) { apply_long(px, w, h, step, gray, s, w.max(h)) }
+
+/// [`apply`] for a piece of a bigger picture: `long` is the long side of that whole picture, in pixels of `px` (the local contrast's radius is a share of it).
+pub fn apply_long(px: &mut [[u16; 3]], w: usize, h: usize, step: usize, gray: bool, s: &Settings, long: usize) {
     if w == 0 || h == 0 || px.len() != w * h || !is_on(s) { return; }
     let light = |p: &[u16; 3]| if gray { p[0] as f32 / 65535.0 } else { luminance(p.map(|v| v as f32 / 65535.0)) };
     let before: Vec<f32> = px.iter().map(light).collect();
     let mut y = before.clone();
     if s.local_contrast != 0.0 {
-        let sigma = (s.local_radius.clamp(0.1, 10.0) / 100.0 * w.max(h) as f32).max(2.0);
+        let sigma = (s.local_radius.clamp(0.1, 10.0) / 100.0 * long as f32).max(2.0);
         let amount = s.local_contrast.clamp(-100.0, 100.0) / 100.0;
         let wide = blur(&y, w, h, sigma);
         // the mid-tones count in full, deep shadows and bright highlights for less

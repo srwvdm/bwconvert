@@ -4,10 +4,9 @@
 //! conversion as a scan of film: Multigrade, the sliders, the zones, burn and dodge.
 //!
 //! A digital raw has about one and a half times the range of a negative (measured: 1.9 to 2.9 against 1.2 to 2.1), which is why the
-//! "development" compresses it. The print is exposed for the camera's middle grey, whatever the rest of the picture is, and a little
-//! darker than zone V (see [`middle_value`]); the shadows get some of Darks on top (see [`darks_of`]). Those two and the gamma of the
-//! development were set on real photos against the same photographer's film conversions: most of the way to their contrast and
-//! blacks, not all of it.
+//! "development" compresses it, as a film is developed N-1 for a subject with much contrast. The print is exposed for the camera's
+//! middle grey, whatever the rest of the picture is, and prints it in zone V. Where that grey lies in the raw differs more than a stop
+//! from camera to camera, so it is looked up per camera (see [`middle_of`]).
 
 use crate::{Scan, Settings};
 use lightcraft_color::{Xy, cct};
@@ -24,6 +23,8 @@ pub struct Source {
     wb: [f32; 3],
     /// The value of a clipped neutral in the pixels (1, or more with a DNG's baseline exposure).
     clip: f32,
+    /// The light in the pixels that is this camera's middle grey (see [`middle_of`]).
+    middle: f32,
 }
 
 /// The white balance of a digital photo.
@@ -90,8 +91,27 @@ pub fn default_settings() -> Settings {
     Settings { digital: true, flip: false, mono: false, edge: 0.0, ..Settings::default() }
 }
 
-/// The light in the raw (1 = a clipped neutral) that is middle grey: it prints in zone V.
+/// The light (1 = a clipped neutral) that the development takes for middle grey: it prints in zone V. The light of a photo is first
+/// brought to this from where its camera puts middle grey.
 pub const MIDDLE: f32 = 0.085;
+
+/// Where middle grey (18%) lies in the pixels of a photo, per camera: cameras keep very different room above it for the highlights.
+/// Measured on a photographer's own raws from over the years, lens correction on: the light at the place in the histogram where the
+/// camera's own JPEG has 18% grey (118). A DNG carries a baseline exposure that has already evened most of it out.
+fn middle_of(model: Option<&str>, dng: bool) -> f32 {
+    match (model.unwrap_or("").trim(), dng) {
+        ("X-Pro2" | "X-E2", false) => 0.175,
+        ("X-Pro2" | "X-E2", true) => 0.115,
+        (_, true) => 0.103,
+        ("Canon EOS 10D", _) => 0.134,
+        ("PENTAX 645Z", _) => 0.125,
+        ("NIKON Z 7_2", _) => 0.080,
+        ("ILCE-7CR", _) => 0.078,
+        ("Canon EOS 500D" | "DC-S1R", _) => 0.077,
+        ("NIKON D810", _) => 0.072,
+        _ => MIDDLE,
+    }
+}
 /// The "film base" of the made negative, as a scan value.
 pub const BASE: f32 = 0.8;
 /// How far below middle grey the made negative reaches the film base, in log10 of light (about 7.6 stops).
@@ -100,12 +120,10 @@ const FOOT: f32 = 2.3;
 const KNEE: f32 = 0.55;
 const SHOULDER: f32 = 0.35;
 
-/// The gamma of the development with the slider at 0: a little softer than a normal film (0.60).
-const GAMMA: f32 = 0.566;
-/// How many stops darker than zone V the camera's middle grey prints (measured on grade 2; the value it gives holds for every grade).
-const DARKER: f32 = 0.15;
-/// What Darks of a digital photo stands at when its slider is at 0.
-const DARKS: f32 = -10.0;
+/// The gamma of the development with the slider at 0: about N-1 against a normal film (0.60), for the longer range of a raw.
+const GAMMA: f32 = 0.47;
+/// What Darks of a digital photo stands at when its slider is at 0: zones II to IV a little open, so dark grey keeps its texture.
+const DARKS: f32 = 5.0;
 
 /// The gamma of the development for the slider (-100..100).
 pub fn gamma_of(develop: f32) -> f32 {
@@ -117,10 +135,10 @@ pub fn gamma_of(develop: f32) -> f32 {
 pub fn middle_value() -> f32 {
     let r = crate::paper::iso_range(crate::DEFAULT_GRADE);
     let zone_v = crate::paper::exposure_for(crate::zones::mid_grey(), r, 0.0);
-    crate::paper::print_value(crate::paper::print_density_soft(zone_v + DARKER * std::f32::consts::LOG10_2, r, 0.0))
+    crate::paper::print_value(crate::paper::print_density_soft(zone_v, r, 0.0))
 }
 
-/// The Darks a conversion on paper works with: the slider, and for a digital photo [`DARKS`] below that.
+/// The Darks a conversion on paper works with: the slider, and for a digital photo [`DARKS`] on top of that.
 pub fn darks_of(s: &Settings) -> f32 {
     if s.digital && crate::paper_grade_of(s).is_some() { s.darks + DARKS } else { s.darks }
 }
@@ -158,7 +176,9 @@ pub fn load(path: &Path) -> Result<Scan, String> {
     let (data, w, h) = upright(data, w, h, raw.orientation);
     let mut meta = raw.metadata.clone();
     meta.orientation = None;
-    let source = Source { color: raw.color.clone(), as_shot, wb, clip: exposure };
+    let dng = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("dng"));
+    let middle = middle_of(raw.metadata.model.as_deref(), dng);
+    let source = Source { color: raw.color.clone(), as_shot, wb, clip: exposure, middle };
     Ok(Scan { data, w, h, meta, lens_note: String::new(), gain: None, flat: None, keystone: None, flat_fit: None, digital: Some(Arc::new(source)) })
 }
 
@@ -267,21 +287,139 @@ fn to_rec2020(src: &Source, white: Xy) -> [[f32; 3]; 3] {
     m
 }
 
-/// What the colour filter sliders do to the light of one pixel (linear Rec.2020): each slider makes what leans to its right-hand colour
-/// lighter and what leans to its left-hand colour darker, or the other way round. A neutral stays as it is.
-fn filter_gain(rgb: [f32; 3], filter: [f32; 3]) -> f32 {
-    let l = rgb.map(|v| (v.max(0.0) + 0.003).log2());
-    let lean = [l[0] - 0.5 * (l[1] + l[2]), 0.5 * (l[0] + l[2]) - l[1], l[2] - 0.5 * (l[0] + l[1])];
-    let x: f32 = (0..3).map(|i| filter[i].clamp(-100.0, 100.0) / 100.0 * lean[i] * [1.5, 1.0, 1.0][i]).sum();
-    (0.9 * x).clamp(-3.0, 3.0).exp2()
+/// The filters of the buttons in the window, each with the hue (degrees) it has.
+pub fn filters() -> [(&'static str, f32); 5] {
+    [(tr!("Geel", "Yellow"), 58.0), (tr!("Oranje", "Orange"), 30.0), (tr!("Rood", "Red"), 0.0), (tr!("Groen", "Green"), 120.0), (tr!("Blauw", "Blue"), 225.0)]
+}
+
+/// The filter that the three sliders of earlier versions stood for, when they were on one of the buttons: its hue and strength.
+/// Anything set by hand with those sliders has no counterpart.
+pub(crate) fn filter_from_old(old: [f32; 3]) -> Option<(f32, f32)> {
+    let buttons: [([f32; 3], f32); 5] = [([0.0, 0.0, -60.0], 58.0), ([55.0, 0.0, -75.0], 30.0), ([100.0, 0.0, -60.0], 0.0), ([0.0, -70.0, 0.0], 120.0), ([0.0, 0.0, 80.0], 225.0)];
+    buttons.iter().find(|(v, _)| *v == old).map(|(_, hue)| (*hue, 100.0))
+}
+
+/// How much red, green and blue (linear sRGB) count in the grey behind a full filter of this hue. The three add up to 1, so a grey stays
+/// as light as it was; a part below 0 is what makes a red filter take a blue sky further down than the red pixels alone would. From
+/// one filter to the next it glides.
+fn filter_shares(hue: f32) -> [f32; 3] {
+    const FILTERS: [(f32, [f32; 3]); 8] = [
+        (0.0, [1.15, 0.0, -0.15]),   // red (25)
+        (30.0, [0.70, 0.30, 0.0]),   // orange (21)
+        (58.0, [0.42, 0.58, 0.0]),   // yellow (8)
+        (120.0, [0.05, 1.0, -0.05]), // green (58)
+        (180.0, [-0.10, 0.60, 0.50]),
+        (225.0, [0.0, 0.15, 0.85]),  // blue (47)
+        (300.0, [0.55, -0.10, 0.55]),
+        (360.0, [1.15, 0.0, -0.15]),
+    ];
+    let hue = if hue.is_finite() { hue.rem_euclid(360.0) } else { 0.0 };
+    let i = FILTERS.windows(2).position(|p| hue <= p[1].0).unwrap_or(6);
+    let ((a, from), (b, to)) = (FILTERS[i], FILTERS[i + 1]);
+    let t = (hue - a) / (b - a);
+    std::array::from_fn(|c| from[c] + t * (to[c] - from[c]))
+}
+
+/// From the linear Rec.2020 the pixels are worked in to linear sRGB.
+const TO_SRGB: [[f32; 3]; 3] = [[1.6605, -0.5876, -0.0728], [-0.1246, 1.1329, -0.0083], [-0.0182, -0.1006, 1.1187]];
+
+/// The eight colours that can be made lighter or darker one by one, and the hue (degrees) each of them sits at.
+const COLOUR_HUES: [f32; 8] = [0.0, 25.0, 55.0, 100.0, 175.0, 215.0, 270.0, 315.0];
+
+pub fn colour_names() -> [&'static str; 8] {
+    [tr!("Rood", "Red"), tr!("Oranje", "Orange"), tr!("Geel", "Yellow"), tr!("Groen", "Green"), tr!("Aqua", "Aqua"), tr!("Blauw", "Blue"), tr!("Paars", "Purple"), tr!("Magenta", "Magenta")]
+}
+
+/// How far a colour slider goes at 100, in stops.
+const MIX_STOPS: f32 = 1.5;
+
+fn smooth(from: f32, to: f32, x: f32) -> f32 {
+    let t = ((x - from) / (to - from)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// The hue (degrees) of a pixel (linear Rec.2020) and how much it is a colour at all, 0..1: what is nearly grey or nearly black is none,
+/// so noise is not sorted into colours.
+fn hue_of(rgb: [f32; 3]) -> Option<(f32, f32)> {
+    let v: [f32; 3] = std::array::from_fn(|r| (TO_SRGB[r][0] * rgb[0] + TO_SRGB[r][1] * rgb[1] + TO_SRGB[r][2] * rgb[2]).max(0.0).powf(1.0 / 2.2));
+    let (top, low) = (v[0].max(v[1]).max(v[2]), v[0].min(v[1]).min(v[2]));
+    let span = top - low;
+    if !(span > 1e-6) { return None; }
+    let much = smooth(0.06, 0.30, span / top) * smooth(0.03, 0.12, top);
+    if much <= 0.0 { return None; }
+    Some((60.0 * if top == v[0] { ((v[1] - v[2]) / span).rem_euclid(6.0) } else if top == v[1] { (v[2] - v[0]) / span + 2.0 } else { (v[0] - v[1]) / span + 4.0 }, much))
+}
+
+/// How much a pixel is of the one colour at `hue`: all of it close by, gliding to nothing further round the wheel.
+fn of_hue(rgb: [f32; 3], hue: f32) -> f32 {
+    let Some((own, much)) = hue_of(rgb) else { return 0.0 };
+    let away = (own - hue).rem_euclid(360.0);
+    much * (1.0 - smooth(15.0, 65.0, away.min(360.0 - away)))
+}
+
+/// How much a pixel (linear Rec.2020) is of each of the eight colours. The two colours its hue lies between share it.
+fn colours_of(rgb: [f32; 3]) -> [f32; 8] {
+    let mut out = [0.0; 8];
+    let Some((hue, much)) = hue_of(rgb) else { return out };
+    let i = COLOUR_HUES.iter().rposition(|h| *h <= hue).unwrap_or(7);
+    let j = (i + 1) % 8;
+    let to = if j == 0 { 360.0 } else { COLOUR_HUES[j] };
+    let t = smooth(COLOUR_HUES[i], to, hue);
+    out[i] = (1.0 - t) * much;
+    out[j] += t * much;
+    out
+}
+
+/// The colour sliders after a drag of `by` on a place that is `colours` (see [`colours_at`]): the colour there is most of moves by
+/// `by`, its neighbour by its share.
+pub fn dragged_mix(before: [f32; 8], colours: [f32; 8], by: f32) -> [f32; 8] {
+    let top = colours.iter().fold(0.0f32, |a, b| a.max(*b));
+    if top <= 0.0 { return before; }
+    std::array::from_fn(|i| if colours[i] > 0.0 { (before[i] + by * colours[i] / top).round().clamp(-100.0, 100.0) } else { before[i] })
+}
+
+/// The filter and the colour sliders of a photo, ready to be used on its pixels.
+#[derive(Clone, Copy)]
+struct Filtering {
+    /// The filter's shares, for Rec.2020 pixels, and how much of it there is (0..1).
+    shares: [f32; 3],
+    strength: f32,
+    /// The filter's hue and how much lighter or darker that colour becomes, in stops.
+    hue: f32,
+    stops: f32,
+    mix: Option<[f32; 8]>,
+}
+
+impl Filtering {
+    fn of(s: &Settings) -> Option<Filtering> {
+        let strength = if s.filter_strength.is_finite() { s.filter_strength.clamp(0.0, 100.0) / 100.0 } else { 0.0 };
+        let mix = s.mix.map(|v| if v.is_finite() { v.clamp(-100.0, 100.0) } else { 0.0 });
+        let mix = (mix != [0.0; 8]).then_some(mix);
+        let stops = if s.filter_light.is_finite() { s.filter_light.clamp(-100.0, 100.0) / 100.0 * MIX_STOPS } else { 0.0 };
+        if strength == 0.0 && stops == 0.0 && mix.is_none() { return None; }
+        let w = filter_shares(s.filter_hue);
+        Some(Filtering { shares: std::array::from_fn(|c| w[0] * TO_SRGB[0][c] + w[1] * TO_SRGB[1][c] + w[2] * TO_SRGB[2][c]), strength, hue: s.filter_hue, stops, mix })
+    }
+
+    /// The light of one pixel (linear Rec.2020) with the filter and the colour sliders, when `grey` is its light without them.
+    fn light(&self, rgb: [f32; 3], grey: f32) -> f32 {
+        let behind = self.shares[0] * rgb[0] + self.shares[1] * rgb[1] + self.shares[2] * rgb[2];
+        let mut light = ((1.0 - self.strength) * grey + self.strength * behind).max(0.0);
+        if self.stops != 0.0 { light *= (of_hue(rgb, self.hue) * self.stops).exp2(); }
+        let Some(mix) = self.mix else { return light };
+        let colours = colours_of(rgb);
+        let stops: f32 = (0..8).map(|i| colours[i] * mix[i]).sum::<f32>() / 100.0 * MIX_STOPS;
+        light * stops.exp2()
+    }
 }
 
 /// Makes the pixels of a digital photo (as [`load`] gives them) into the pixels of a negative.
 pub(crate) fn to_negative(buf: &mut [[f32; 3]], src: &Source, s: &Settings) {
     let m = to_rec2020(src, white_for(src, s));
     let gamma = gamma_of(s.develop);
+    let to_middle = MIDDLE / src.middle;
     let weights: [f32; 3] = if s.grey_from == GreyFrom::Pan { [1.0 / 3.0; 3] } else { [0.2627, 0.6780, 0.0593] };
-    let filtered = s.filter != [0.0; 3];
+    let filtering = Filtering::of(s);
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
     let chunk = buf.len().div_ceil(threads).max(1);
     std::thread::scope(|sc| {
@@ -296,13 +434,34 @@ pub(crate) fn to_negative(buf: &mut [[f32; 3]], src: &Source, s: &Settings) {
                         let cam = if s.grey_from == GreyFrom::Pan { *px } else { px.map(|v| v.min(src.clip)) };
                         let rgb = [0, 1, 2].map(|r| (m[r][0] * cam[0] + m[r][1] * cam[1] + m[r][2] * cam[2]).max(0.0));
                         let grey = weights[0] * rgb[0] + weights[1] * rgb[1] + weights[2] * rgb[2];
-                        if filtered { grey * filter_gain(rgb, s.filter) } else { grey }
+                        match &filtering { Some(f) => f.light(rgb, grey), None => grey }
                     }
                 };
-                *px = [BASE * 10f32.powf(-density_of(light, gamma)); 3];
+                *px = [BASE * 10f32.powf(-density_of(light * to_middle, gamma)); 3];
             });
         }
     });
+}
+
+/// Which of the eight colours the photo has at (`x`, `y`), for dragging on it. An error says why there is nothing to drag.
+pub fn colours_at(scan: &Scan, s: &Settings, x: f32, y: f32) -> Result<[f32; 8], String> {
+    let src = scan.digital.as_ref().ok_or(tr!("dit is geen digitale foto", "this is not a digital photo"))?;
+    let r = (scan.w.max(scan.h) / 500).max(2) as isize;
+    let (cx, cy) = (x.round() as isize, y.round() as isize);
+    let (mut sum, mut n) = ([0f64; 3], 0usize);
+    for py in (cy - r).max(0)..(cy + r + 1).min(scan.h as isize) {
+        for px in (cx - r).max(0)..(cx + r + 1).min(scan.w as isize) {
+            let p = scan.data[py as usize * scan.w + px as usize];
+            for c in 0..3 { sum[c] += p[c].min(src.clip) as f64; }
+            n += 1;
+        }
+    }
+    if n == 0 { return Err(tr!("dat punt ligt buiten de foto", "that spot is outside the photo").into()); }
+    let mean = sum.map(|v| (v / n as f64) as f32);
+    let m = to_rec2020(src, white_for(src, s));
+    let colours = colours_of([0, 1, 2].map(|i| (m[i][0] * mean[0] + m[i][1] * mean[1] + m[i][2] * mean[2]).max(0.0)));
+    if colours.iter().sum::<f32>() < 0.05 { return Err(tr!("daar zit bijna geen kleur: probeer iets dat meer kleur heeft", "there is hardly any colour there: try something with more colour").into()); }
+    Ok(colours)
 }
 
 /// The white balance of the photo as the camera had it, as temperature (K) and tint.
@@ -342,7 +501,7 @@ mod tests {
     use super::*;
 
     fn scan_of(data: Vec<[f32; 3]>, w: usize, h: usize) -> Scan {
-        let source = Source { color: ColorData::default(), as_shot: lightcraft_color::D65, wb: [1.0; 3], clip: 1.0 };
+        let source = Source { color: ColorData::default(), as_shot: lightcraft_color::D65, wb: [1.0; 3], clip: 1.0, middle: MIDDLE };
         Scan { data, w, h, meta: Default::default(), lens_note: String::new(), gain: None, flat: None, keystone: None, flat_fit: None, digital: Some(Arc::new(source)) }
     }
     fn grey_of(rgb: [f32; 3], s: &Settings) -> f32 {
@@ -364,12 +523,12 @@ mod tests {
                 last = d;
             }
         }
-        assert!((gamma_of(0.0) - 0.566).abs() < 0.001 && (gamma_of(100.0) - 2.0 * gamma_of(0.0)).abs() < 0.001);
+        assert!((gamma_of(0.0) - 0.47).abs() < 0.001 && (gamma_of(100.0) - 2.0 * gamma_of(0.0)).abs() < 0.001);
     }
 
     #[test]
     fn middle_grey_prints_at_the_same_value_whatever_the_grade_and_the_rest_of_the_picture() {
-        assert!(middle_value() < crate::zones::mid_grey() - 0.01 && middle_value() > crate::zones::mid_grey() - 0.1, "a little under zone V");
+        assert!((middle_value() - crate::zones::mid_grey()).abs() < 0.01, "zone V");
         for grade in [0.0f32, 2.0, 4.0] {
             for develop in [-40.0f32, 0.0, 38.0] {
                 for bright in [0.2f32, 0.9] {
@@ -390,6 +549,24 @@ mod tests {
     }
 
     #[test]
+    fn every_camera_prints_its_own_middle_grey_in_zone_v() {
+        let cameras = [("X-Pro2", false), ("X-E2", false), ("ILCE-7CR", false), ("NIKON D810", false), ("NIKON Z 7_2", false), ("PENTAX 645Z", false), ("DC-S1R", false), ("DMC-LX3", false), ("Canon EOS 10D", false), ("Canon EOS 500D", false), ("X-Pro2", true), ("A camera that does not exist", false)];
+        for (model, dng) in cameras {
+            let middle = middle_of(Some(model), dng);
+            let (w, h) = (240usize, 160usize);
+            let data: Vec<[f32; 3]> = (0..w * h).map(|i| [if i / w < 30 { middle * 4.0 } else if i / w > 150 { middle / 8.0 } else { middle }; 3]).collect();
+            let mut scan = scan_of(data, w, h);
+            scan.digital = Some(Arc::new(Source { color: ColorData::default(), as_shot: lightcraft_color::D65, wb: [1.0; 3], clip: 1.0, middle }));
+            // a grey card as the photo opens: every slider at 0
+            let s = default_settings();
+            let cut = crate::cutout(&scan, &s).unwrap();
+            let pos = crate::render(&cut, &s, None).unwrap();
+            let v = (pos.px[90 * w + 120][0] >> 8) as i32;
+            assert!((v - 120).abs() <= 5, "{model} (dng: {dng}): the grey card prints at {v}");
+        }
+    }
+
+    #[test]
     fn a_harder_development_gives_more_contrast() {
         let spread = |develop: f32| {
             let s = Settings { develop, ..default_settings() };
@@ -398,19 +575,109 @@ mod tests {
         assert!(spread(38.0) > spread(0.0) + 0.05 && spread(0.0) > spread(-50.0) + 0.05);
     }
 
+    // a few colours as they lie in linear Rec.2020
+    const SKIN: [f32; 3] = [0.42, 0.28, 0.20];
+    const LEAVES: [f32; 3] = [0.10, 0.17, 0.05];
+    const SKY: [f32; 3] = [0.25, 0.38, 0.65];
+    const BERRIES: [f32; 3] = [0.21, 0.063, 0.038];
+
+    /// How many stops lighter these settings make a colour.
+    fn stops(rgb: [f32; 3], s: &Settings) -> f32 {
+        let grey = 0.2627 * rgb[0] + 0.6780 * rgb[1] + 0.0593 * rgb[2];
+        Filtering::of(s).map(|f| (f.light(rgb, grey).max(1e-6) / grey).log2()).unwrap_or(0.0)
+    }
+    fn behind(hue: f32) -> Settings { Settings { filter_hue: hue, filter_strength: 100.0, ..default_settings() } }
+
     #[test]
-    fn the_filters_do_what_their_ends_say_and_leave_grey_alone() {
-        let (skin, leaves, sky) = ([0.42, 0.28, 0.20], [0.10, 0.17, 0.05], [0.25, 0.38, 0.65]);
-        let f = |rgb, filter| filter_gain(rgb, filter);
-        assert!(f(skin, [100.0, 0.0, 0.0]) > 1.2, "red: skin lighter");
-        assert!(f(skin, [-100.0, 0.0, 0.0]) < 0.85, "cyan: skin darker");
-        assert!(f(leaves, [0.0, -100.0, 0.0]) > 1.3, "green: leaves lighter");
-        assert!(f(leaves, [0.0, 100.0, 0.0]) < 0.75, "magenta: leaves darker");
-        assert!(f(sky, [0.0, 0.0, -100.0]) < 0.75, "yellow: sky darker");
-        assert!(f(sky, [0.0, 0.0, 100.0]) > 1.3, "blue: sky lighter");
-        for filter in [[100.0, 0.0, 0.0], [0.0, -100.0, 0.0], [30.0, 60.0, -90.0]] {
-            assert!((f([0.2; 3], filter) - 1.0).abs() < 1e-4);
+    fn a_red_filter_lightens_berries_and_darkens_their_leaves_and_the_sky() {
+        let red = behind(0.0);
+        assert!(stops(BERRIES, &red) > 0.8, "berries lighter");
+        assert!(stops(LEAVES, &red) < -0.5, "leaves darker");
+        assert!(stops(SKY, &red) < -1.5, "sky much darker");
+        let skin = stops(SKIN, &red);
+        assert!(skin > 0.3 && skin < 1.2, "skin lighter, but not blown out: {skin}");
+    }
+
+    #[test]
+    fn the_other_filters_do_what_the_glass_does() {
+        let (yellow, orange, green, blue) = (behind(58.0), behind(30.0), behind(120.0), behind(225.0));
+        assert!(stops(SKY, &yellow) < -0.15);
+        assert!(stops(SKY, &orange) < stops(SKY, &yellow) - 0.2 && stops(SKY, &behind(0.0)) < stops(SKY, &orange) - 0.5, "yellow, orange, red: each a darker sky");
+        assert!(stops(LEAVES, &green) > 0.15 && stops(BERRIES, &green) < -0.4);
+        assert!(stops(SKY, &blue) > 0.5 && stops(SKIN, &blue) < -0.3);
+    }
+
+    #[test]
+    fn grey_stays_grey_behind_every_filter_and_with_every_colour_slider() {
+        for hue in [0.0, 17.0, 58.0, 120.0, 200.0, 280.0, 359.0] {
+            let s = Settings { mix: [100.0, -100.0, 60.0, -30.0, 90.0, -80.0, 40.0, -20.0], ..behind(hue) };
+            assert!(stops([0.2; 3], &s).abs() < 2e-3, "hue {hue}");
         }
+    }
+
+    #[test]
+    fn half_a_filter_is_halfway_and_no_filter_is_nothing() {
+        let grey = 0.2627 * SKY[0] + 0.6780 * SKY[1] + 0.0593 * SKY[2];
+        let at = |strength: f32| Filtering::of(&Settings { filter_strength: strength, ..behind(30.0) }).map(|f| f.light(SKY, grey)).unwrap_or(grey);
+        assert!((at(50.0) - 0.5 * (at(0.0) + at(100.0))).abs() < 1e-5);
+        assert!(Filtering::of(&default_settings()).is_none());
+    }
+
+    #[test]
+    fn a_colour_slider_moves_its_own_colour_and_leaves_the_others() {
+        let slider = |i: usize, v: f32| { let mut s = default_settings(); s.mix[i] = v; s };
+        assert!(stops(SKY, &slider(5, -100.0)) < -0.9, "blue down: a dark sky");
+        for rgb in [SKIN, LEAVES, BERRIES] { assert!(stops(rgb, &slider(5, -100.0)).abs() < 0.1); }
+        assert!(stops(SKIN, &slider(1, 100.0)) > 0.6, "orange up: a lighter face");
+        assert!(stops(SKY, &slider(1, 100.0)).abs() < 0.05 && stops(LEAVES, &slider(1, 100.0)).abs() < 0.05);
+        assert!(stops(LEAVES, &slider(3, 100.0)) > 0.9, "green up: lighter leaves");
+    }
+
+    #[test]
+    fn luminance_moves_the_colour_picked_on_the_wheel_and_no_other() {
+        let at = |v: f32| Settings { filter_hue: 215.0, filter_light: v, ..default_settings() };
+        assert!(stops(SKY, &at(-100.0)) < -1.3 && stops(SKY, &at(100.0)) > 1.3);
+        for rgb in [SKIN, LEAVES, BERRIES, [0.2; 3]] { assert!(stops(rgb, &at(-100.0)).abs() < 0.05); }
+    }
+
+    #[test]
+    fn one_colour_glides_into_the_next() {
+        let at = |deg: f32| {
+            // a fully coloured pixel of this hue, in Rec.2020
+            let k = |n: f32| { let p = (n + deg / 60.0) % 6.0; 0.85 - 0.70 * p.min(4.0 - p).clamp(0.0, 1.0) };
+            let lin = [k(5.0), k(3.0), k(1.0)].map(|v: f32| v.powf(2.2));
+            let to2020 = [[0.6274f32, 0.3293, 0.0433], [0.0691, 0.9195, 0.0114], [0.0164, 0.0880, 0.8956]];
+            colours_of(std::array::from_fn(|r| to2020[r][0] * lin[0] + to2020[r][1] * lin[1] + to2020[r][2] * lin[2]))
+        };
+        let mut last = at(0.0);
+        for step in 1..=720 {
+            let now = at(step as f32 * 0.5);
+            assert!(now.iter().sum::<f32>() > 0.95, "all of it is some colour at {}", step as f32 * 0.5);
+            for i in 0..8 { assert!((now[i] - last[i]).abs() < 0.06, "a jump at {} degrees", step as f32 * 0.5); }
+            last = now;
+        }
+    }
+
+    #[test]
+    fn dragging_on_a_colour_moves_that_colour_and_its_neighbour_by_its_share() {
+        let mut here = [0.0; 8];
+        (here[0], here[1]) = (0.25, 0.75);
+        let before = [10.0, 0.0, 5.0, 0.0, 0.0, -40.0, 0.0, 0.0];
+        assert_eq!(dragged_mix(before, here, 30.0), [20.0, 30.0, 5.0, 0.0, 0.0, -40.0, 0.0, 0.0]);
+        assert_eq!(dragged_mix(before, here, -500.0)[1], -100.0);
+        assert_eq!(dragged_mix(before, [0.0; 8], 30.0), before);
+    }
+
+    #[test]
+    fn a_photo_saved_with_an_old_filter_button_keeps_that_filter() {
+        let dir = std::env::temp_dir().join(format!("bwconvert-oud-filter-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(crate::settings_file(&dir), r#"{"versie": 99, "negatieven": {"rood.RAF": {"filter": [100.0, 0.0, -60.0]}, "hand.RAF": {"filter": [6.0, 6.0, 5.5]}}}"#).unwrap();
+        let all = crate::load_settings(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        let of = |name: &str| all.iter().find(|(k, _)| k.ends_with(name)).map(|(_, s)| (s.filter_hue, s.filter_strength, s.old_filter)).unwrap();
+        assert_eq!(of("rood.RAF"), (0.0, 100.0, [0.0; 3]));
+        assert_eq!(of("hand.RAF"), (0.0, 0.0, [0.0; 3]));
     }
 
     #[test]

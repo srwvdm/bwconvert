@@ -28,7 +28,7 @@ Het programma heet nu BWConvert (`bwconvert` en `bwconvert-gui`; de oude namen b
   zones, burn & dodge, retouch. Middengrijs van de camera komt net onder zone V, bij elke gradatie; contrast, belichting en schaduwen van de
   nulstand zijn geijkt tegen filmomzettingen (`digitaal.rs`: `GAMMA`, `DARKER`, `DARKS`).
 * Op het tabblad **Adjust** (heette *Licht*) staan dan: Ontwikkeling, witbalans (met meten op iets grijs), waar het grijs uit komt (oog,
-  panchromatisch, alleen de rode, groene of blauwe pixels) en drie kleurfilterschuiven.
+  panchromatisch, alleen de rode, groene of blauwe pixels) en kleurfilters (te kiezen op een kleurenwiel) en acht schuiven die één kleur lichter of donkerder maken.
 * **Camera, lens en datum** komen bij digitaal uit de raws (`digitaal::shot_of`): op *Film*, onder de bestandsnaam van elke foto (met diafragma, tijd en ISO) en
   boven het contactvel. Wat onder *Zelf invullen* staat gaat voor. Wat in de eigen notities van de fabrikant staat (lens van Pentax en Nikon,
   belichting van een Panasonic of een oude Canon) komt van Exiv2, geladen als `libgexiv2.so.2` er is (`digitaal.rs`: `mod exiv2`).
@@ -38,7 +38,7 @@ Het programma heet nu BWConvert (`bwconvert` en `bwconvert-gui`; de oude namen b
 * **Contactvel**: op *Export*, of `bwconvert contactvel MAP` (`contactvel.rs`). Een PDF op A4 of A3, 300 dpi.
 * **Kleuruitvoer is eruit.** Wat hieronder nog over kleur staat (preset, *Kleur tonen*, `--color`) is geschiedenis.
 * Op de opdrachtregel: `--digitaal`, `--ontwikkeling N`, `--witbalans camera|daglicht|bewolkt|schaduw|gloeilamp|tl|KELVIN[,TINT]`,
-  `--grijs-uit oog|pan|rood|groen|blauw`, `--filter R,M,B`. Een map die in het venster op digitaal staat heeft `--digitaal` niet nodig.
+  `--grijs-uit oog|pan|rood|groen|blauw`, `--filter rood` (of geel, oranje, groen, blauw, of TINT,STERKTE), `--kleuren R,O,G,G,A,B,P,M`. Een map die in het venster op digitaal staat heeft `--digitaal` niet nodig.
 
 ## Venster (`bwconvert-gui`)
 
@@ -313,6 +313,13 @@ lichtheid; de kleuren behouden hun balans.
   *Detail* (0..100, standaard 25): hoeveel van de overshoot langs een harde rand mag; laag = geen halo's (het overshoot is
   hooguit hoeveelheid x 0,04 bij 0). *Masker* (0..100, standaard 0): spaart vlakke delen en korrel, scherpt randen volledig.
   Verscherpen beoordeel je op 100 %: in een verkleind voorbeeld wordt een straal onder 0,4 pixel weggelaten.
+* **Vergrootglas op 100 %** (vakje bovenaan *Haze, texture en clarity* en *Detail*): een stukje van het beeld op ware grootte (een pixel van
+  de scan is een pixel van het scherm), met een kader op het beeld dat laat zien waar het ligt. Verplaats het zoals je wilt: sleep het
+  kader (of klik op het beeld) om elders te kijken, en sleep het venster zelf als het in de weg zit (dubbelklik erop om het terug te zetten).
+  Sleep je een schuif van haze/texture/clarity of van detail en verscherpen, dan wordt alleen dat stukje berekend en volgt het hele
+  beeld als je loslaat. Het stukje laat haze, de inbranding van Adams en burn & dodge weg (die hangen van het hele beeld af).
+* Tijdens het slepen van een schuif voor toon (Licht en toon, zones) laat het venster een kleiner, sneller voorbeeld zien; het volle
+  beeld komt als je loslaat.
 * Op de opdrachtregel: `--lokaalcontrast N`, `--lokaalstraal P`, `--verscherpen N`, `--verscherpstraal P`, `--verscherpdetail N`,
   `--verscherpmasker N`. In het venster staan ze onder *Detail*, na de zones.
 * Een selectie in Burn & Dodge met "licht vóór de curve" krijgt dezelfde bewerking.
@@ -563,10 +570,10 @@ deed, met een vraag vooraf en ongedaan maken, en kopiëren gaat via het tabblad.
 - Teken met de muis op het beeld (elke beweging wordt gevolgd, niet van punt naar punt). Waar lijnen elkaar kruisen, of dicht bij
   elkaar of bij hun eigen begin komen, is het omsloten gebied de selectie. Meerdere lijnen samen kunnen één gebied insluiten.
 - Na het tekenen: **Gladstrijken** (rondt de omtrek af), **Zachte rand** (veer) en **Gaten dichten** (hoe ver lijnen uit elkaar
-  mogen eindigen en toch sluiten). Per selectie: **Lichter/donkerder in stops** en **Contrast (papiergraad)**, en **Omkeren**.
+  mogen eindigen en toch sluiten). Per selectie: **Lichter/donkerder in stops**, **Andere papiergraad voor deze selectie (Multigrade)**, **Contrast (rekt de tonen, geen papier)** en **Omkeren**.
 - Gebeurt bij het omzetten vanuit het RAW-bestand, als laatste stap, na alle globale correcties: het licht wordt in lineair
-  licht toegevoegd (een stop is een stop; met **Licht vóór de toonkromme** juist vóór de kromme, zie hieronder), het contrast draait
-  om de gemiddelde toon van de selectie (de papiergraad). De selecties staan per negatief in `negconvert-instellingen.json`; er wordt niets in het
+  licht toegevoegd (een stop is een stop; met **Licht vóór de toonkromme** juist vóór de kromme, zie hieronder), met een andere papiergraad wordt het negatief voor de selectie
+  opnieuw op het papier gezet; het contrast draait om de gemiddelde toon van de selectie. De selecties staan per negatief in `negconvert-instellingen.json`; er wordt niets in het
   RAW-bestand of de PSD achteraf aangepast. Zonder selecties is de uitvoer ongewijzigd.
 - Pen **Toevoegen** (oranje lijnen) maakt de selectie, pen **Verwijderen** (cyaan lijnen) haalt een omsloten gebied er weer uit.
   Shift = tijdelijk de andere pen. "Laatste lijn ongedaan" neemt de laatst getekende lijn terug, welke pen het ook was.
@@ -906,6 +913,62 @@ geen licht verloren. BWConvert meet dat voor je, bij elke scan, en zegt er iets 
   (gekozen of in de blanke film rond het beeld gevonden).
 - De berekening staat in `scancheck.rs` (5 tests).
 
+## Controle van de scherpte
+
+Hetzelfde venster en dezelfde opdracht (`bwconvert scancontrole`) controleren ook of de scan **scherp** is. De korrel en elke rand van het beeld liggen in het
+vlak van de film: staat de camera op iets naast dat vlak scherp, dan zijn ze allemaal breder. BWConvert meet die breedte op de scherpste randen van het beeld,
+zodat je meteen weet of je opnieuw moet scherpstellen en scannen.
+- Het beeld wordt in blokken van 256 bij 256 pixels gesneden. Blokken met zwarte filmrand, houder of blanke film (de lichtbak) tellen niet mee. In elk
+  blok zijn de steilste pixels de randen; over elke rand wordt de helderheid gelezen in de richting van de steilste helling, en de breedte is de stap in
+  helderheid gedeeld door de steilste helling erin (bij een onscherpe rand is dat de stijging van 10 naar 90 %). Het scherpste kwart van de randen van een
+  blok is de breedte van het blok; het midden van alle blokken is die van de scan. Randen die niet 12 keer boven de ruis uitkomen tellen niet.
+- Een beeld heeft diepte: een scherp onderwerp voor een zachte achtergrond is in de meeste blokken zacht, hoe de scan ook is scherpgesteld. Daarom krijgt de
+  scan twee getallen: het **midden van alle blokken** en het **scherpste vijfde deel** ervan. Staat de scan scherp, dan is een deel van het beeld zo scherp als
+  een scan maar kan worden; staat hij onscherp, dan is geen enkel deel dat.
+- De uitspraak: **scherp** als het scherpste vijfde 1,8 pixels of smaller is, of het midden 2,3 pixels of smaller; **onscherp** als het midden breder is dan
+  2,8 pixels én het scherpste vijfde breder dan 2,0; alles daartussen is **twijfel** (kijk op 100 % naar een scherpe rand). Op 247 negatieven van de maker
+  (61 megapixel met pixel-shift, middenformaat 6x4,5 tot 6x9 op ongeveer 0,4× tot 0,55×, f/5.6 en f/8) bleven de rollen die goed scherp waren vrijwel
+  zonder waarschuwing (Blad_51, 54, 55, 58 en Page_1: 0 van 139); in twee rollen die volgens de gebruiker niet scherp stonden kreeg 15 van 16 (Blad_53) en
+  7 van 10 (Blad_52) een waarschuwing. Dat zijn de eigen cijfers van een enkele machine en een enkele opstelling: een andere camera of vergroting kan
+  andere grenzen vragen.
+- Een beeld zonder één scherpe rand (een effen lucht, mist, een onderwerp dat met opzet onscherp is) is niet te beoordelen: dan staat er "niet te beoordelen" en
+  zegt het venster niets. Is het beeld zelf zacht en de rand dus breed, dan klopt de waarschuwing niet: kijk op 100 %.
+- De meting geeft een breedte in scanpixels. Door de bemonstering komt een zeer scherpe scan niet onder ongeveer 1,3 pixels; de maat kan dus niet zeggen of
+  16-shot pixel-shift (halve pixels) iets toevoegt, alleen of de scherpstelling klopt.
+- Het is een meting van deze scan, en niet van de korrel: de korrel meten op een natuurlijk beeld blijkt te veel te zwalken (dichtheid, ruis en lichtval spelen
+  mee), de randen niet. De berekening staat in `focus.rs` (9 tests, met kunstmatige randen van bekende onscherpte, ook een beeld met een scherpe en een zachte helft).
+
+## Salgado
+
+De knop *Salgado* bovenaan *Toon en licht* (opdrachtregel: `--salgado N`, 0 tot 100) legt één curve over het omgezette beeld: de schaduwen
+en middentonen worden zo donker als in *Amazônia* van Sebastião Salgado, en alles vanaf 205 van 255 blijft precies zoals het was. Een toon
+van 106 wordt 82, een van 65 wordt 42. De curve komt na de gradatie en het contrast en voor de zones, en is te zien in de curve van het blok.
+
+## McCullin
+
+Naast *Salgado* staat de knop *McCullin* (opdrachtregel: `--mccullin N`, 0 tot 100): het hele beeld veel donkerder, zoals in *The Landscape* van Don McCullin.
+De curve is bepaald aan de foto's uit dat boek (dertig miniaturen gemeten): de middengrijze waarde ligt daar rond 65 van 255 (een gewone omzetting hier:
+120 tot 126), het onderste kwart rond 25 tot 50, de diepste schaduwen zijn zwaar maar niet dicht, en de lichten zijn weinig en klein (water, een pad, een
+opening in de wolken). Daarom zakt het hele beeld: 120 wordt ongeveer 66 (bij Salgado 98), 65 wordt 29, 188 wordt 142. De lichten blijven bovenaan in een
+steile stijging staan (230 wordt 208, 255 blijft 255), zodat de kleine lichten helder blijven. De curve staat op dezelfde plek als die van Salgado. Een
+globale curve kan zijn donkere, dreigende lucht niet zelf maken: brand die in met burn & dodge. De looks sluiten elkaar uit in het venster (een klik op een
+andere zet de eerste uit); op de opdrachtregel kun je ze achter elkaar leggen.
+
+## Adams
+
+De knop *Adams* (opdrachtregel: `--adams N`, 0 tot 100) maakt de afdruk van Ansel Adams na. Hij dodgede en brandde bijna elke afdruk over het hele beeld, en dat
+kan geen curve zijn. De knop doet daarom twee dingen:
+- **Een zachte S-curve** (`zones::adams_curve`): onder het midden iets dieper (65 wordt 55), erboven iets lichter (188 wordt 198), de uiteinden blijven.
+- **Zijn doka-werk uit de eigen tonen van het beeld** (`effects.rs`, op het afgewerkte beeld, in dezelfde ronde als Haze, Texture en Clarity). De vlakken zijn een
+  randbewuste uitvlakking van de log-luminantie (4 % van de lange zijde, het snelle geleide filter van LightCraft), zodat de verschuivingen de vormen volgen en
+  er geen gloed langs een rand komt: de **schaduwen worden geopend** (een vlak donkerder dan zone III wordt tot 0,6 stop lichter, vol bij zone I),
+  **grote lichte vlakken worden vastgehouden** (vanaf zone VI tot een halve stop donkerder), de **lucht wordt ingebrand** (waar het licht is en in de bovenste helft,
+  tot 0,8 stop bovenaan), de **randen worden ingebrand** (0,35 stop in de hoeken) en het detail rond elk vlak krijgt **meer lokaal contrast** (0,25, het sterkst
+  in de middentonen).
+- Dit is een lookalike van de aanpak, geen kopie van een afdruk. De lucht wordt van de **bovenkant van het beeld** af ingebrand: bij een opname zonder lucht
+  bovenin (een portret, een gevel) kies je Adams niet of gebruik je een handmatige selectie met burn & dodge. De sterkte-schuif zet alles tegelijk lichter of
+  zwaarder.
+
 ## Zwartniveau voor de printer (optioneel)
 
 Wil je dat het donkerste van het eindbeeld niet op zuiver zwart ligt, voor een printer die de donkerste tonen als één zwart afdrukt, dan is er na de
@@ -942,9 +1005,20 @@ conversie, na de tooncurve, de zones en burn & dodge, een **zwartniveau**: schui
 - Snelheid: de curve wordt per keer dat het venster tekent gemaakt met een kleinere tabel dan de conversie (1200 stappen in plaats van 12000):
   gemeten 2 ms bij een zware combinatie van schuiven en 0,3 ms voor alleen het papier. Het venster wordt er niet merkbaar trager van.
 
+## Multigrade per selectie
+
+In de doka druk je een deel van de foto soms op zachter of harder papier af, met een ander filter. Dat kan in Burn & Dodge: zet bij een
+selectie **Andere papiergraad voor deze selectie (Multigrade)** aan en kies met de grote schuif een gradatie van 00 (zacht) tot 5
+(hard). Het negatief wordt voor dat deel opnieuw op het papier gezet, met hetzelfde papiermodel als de hele foto: de middentoon blijft
+staan, het contrast wordt zachter of harder, en de schaduwen en lichten vallen zoals op dat papier. De gradatie is een eigen
+gradatie: zet je later de gradatie van de hele foto om, dan houdt de selectie de hare. De gradatie van de foto zelf kiezen is niets
+doen. Licht (stops), zones en de contrastschuif van de selectie komen erbovenop. Het werkt bij zwart-wit met het tooncurveprofiel
+Multigrade; bij kleur of Linear + Gamma staat de keuze uit. Een selectie met een eigen gradatie krijgt in een PSD met lagen een laag
+**Burn & Dodge: naam (gradatie 4)**.
+
 ## Contrast tot ±100
 
-- De schuif **Contrast** (tabblad Licht) en **Contrast (papiergraad)** (Burn & Dodge, per selectie) lopen van −100 tot +100. De conversie
+- De schuif **Contrast** (tabblad Licht) en **Contrast (rekt de tonen, geen papier)** (Burn & Dodge, per selectie) lopen van −100 tot +100. De conversie
   zelf gaat tot ±50; wat daarboven komt (de laatste 50) is dezelfde S-curve, in BWConvert zelf, als onderdeel van de conversie en vóór
   de zones. De curve in "Toon en licht" toont dat mee. Op de opdrachtregel: `--contrast` tot ±100.
 - Een zoneschuif laat bij het slepen niet meer de kleur van die zone op het beeld zien: je ziet direct het effect van de correctie. De

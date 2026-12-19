@@ -14,10 +14,11 @@
 <h2>Digitale foto</h2>
 <p>Dit blok staat er alleen in een map die op <a href="film.html">Film</a> op <strong>Digitaal</strong> staat.</p>
 <ul>
-<li><strong>Ontwikkeling</strong> (−100 tot +100): hoe hard het 'negatief' van de foto is, naar rechts meer contrast en naar links vlakker. Op 0 is het iets zachter dan een gewone film, want een digitale opname heeft meer bereik dan een negatief. Wat de camera als middengrijs mat, komt net onder zone V, bij elke gradatie, en de schaduwen zijn al wat dieper gezet; alle schuiven werken vanaf daar.</li>
+<li><strong>Ontwikkeling</strong> (−100 tot +100): hoe hard het 'negatief' van de foto is, naar rechts meer contrast en naar links vlakker. Op 0 is het zachter dan een gewone film, ongeveer N−1, want een digitale opname heeft meer bereik dan een negatief. Wat de camera als middengrijs mat, komt in zone V. Elke camera legt dat middengrijs ergens anders in zijn raw (er zit meer dan een stop verschil tussen), dus BWConvert houdt dat per camera bij; een camera die het niet kent neemt het als een Sony of Nikon. Alle schuiven werken vanaf daar.</li>
 <li><strong>Grijs maken uit</strong>: <em>Zoals het oog</em> (standaard), <em>Zoals panchromatische film</em> (rood, groen en blauw even zwaar; ook met een echt geel of oranje filter voor de lens), of <strong>alleen de rode, groene of blauwe pixels</strong> van de Bayer-sensor. Die laatste drie zijn voor een echt, sterk filter voor de lens: daarachter komt bijna al het licht op één soort pixel. Witbalans en de filterschuiven doen dan niets.</li>
 <li><strong>Witbalans</strong>: zoals de camera stond, Daglicht, Bewolkt, Schaduw, Gloeilamp, Tl-licht, of zelf met kleurtemperatuur en tint. <strong>Meet op iets grijs in de foto</strong> en klik op een stoep, beton of een grijze muur: het programma rekent temperatuur en tint uit. Ook in zwart-wit maakt de witbalans uit: ze verandert hoe licht elke kleur als grijs wordt.</li>
-<li><strong>Kleurfilter</strong>: drie schuiven, <em>cyaan / rood</em>, <em>groen / magenta</em> en <em>geel / blauw</em>, met knoppen voor geel, oranje, rood, groen en blauw. Wat naar de kleur van het filter neigt wordt lichter, het tegenovergestelde donkerder: een rood filter maakt een blauwe lucht donker, een groen filter maakt blad licht. Grijs blijft grijs, dus de belichting loopt niet weg.</li>
+<li><strong>Kleurfilter</strong>: werkt op de kleurenfoto, voordat die zwart-wit wordt, als een filter voor de lens: het bepaalt hoeveel rood, groen en blauw meetellen in het grijs. De eigen kleur wordt lichter, de tegenovergestelde donkerder. <em>Geel</em> maakt een blauwe lucht iets donkerder, <em>Oranje</em> meer, <em>Rood</em> veel, met witte wolken; rood maakt ook rode bessen licht en hun blad donker. <em>Groen</em> maakt blad lichter en rood donkerder, <em>Blauw</em> maakt de lucht licht. Of kies zelf op het <strong>kleurenwiel</strong>: de richting is de kleur van het filter, en hoe verder van het midden, hoe sterker. Dubbelklik voor geen filter. Onder het wiel staan <strong>Kleurtoon</strong> (welke kleur), <strong>Verzadiging</strong> (hoe sterk het filter) en <strong>Luminantie</strong> (de gekozen kleur zelf lichter of donkerder). Grijs blijft grijs, dus de belichting loopt niet weg.</li>
+<li><strong>Per kleur lichter of donkerder</strong>: acht schuiven, van rood tot magenta, die alleen die kleur lichter of donkerder maken: Blauw naar links voor een donkerder lucht, Oranje naar rechts voor een lichter gezicht. Makkelijker: klik op <strong>Sleep in de foto</strong>, houd de muisknop in op de kleur die je bedoelt en sleep omhoog of omlaag. De schuiven gaan vanzelf mee.</li>
 </ul>
 <h2>Toon en licht</h2>
 <ul>
@@ -29,18 +30,40 @@
 <li><strong>Helderheid (Brightness)</strong> verplaatst de middentonen langs een curve die zwart en wit laat staan. Bij Multigrade loopt ze van −100 tot +100, bij de andere profielen van −50 tot +50.</li>
 <li><strong>Contrast</strong> (−100 tot +100) en <strong>Schaduwen (Darks)</strong>.</li>
 <li><strong>Witclip</strong>: lichten herstellen (+) of meer afknippen (−). <strong>Zwartclip</strong>: de donkerste tonen oplichten (+) of meer afknippen (−).</li>
+<li><strong>Salgado</strong>: een knop bovenaan. Hij maakt de schaduwen en middentonen zo donker als in <em>Amazônia</em> van Sebastião Salgado en laat de lichten staan: het onderste deel van het beeld zakt ongeveer een zone, alles vanaf het lichte grijs blijft waar het was. Met <strong>Sterkte van Salgado</strong> neem je minder. Nog een keer klikken zet hem uit.</li>
+<li><strong>McCullin</strong>: een knop naast Salgado. Het hele beeld wordt veel donkerder, zoals in <em>The Landscape</em> van Don McCullin: middengrijs zakt van ongeveer 120 naar 66 (bij Salgado naar 98) en alleen de kleine lichten blijven helder. De looks sluiten elkaar uit: een klik op een andere zet de eerste uit. Met <strong>Sterkte van McCullin</strong> neem je minder.</li>
+<li><strong>Adams</strong>: een knop naast McCullin. De afdruk van Ansel Adams, die bijna elke foto over het hele beeld dodgede en brandde: een zachte S-curve, de schaduwen geopend, grote lichte vlakken vastgehouden, de lucht ingebrand vanaf de bovenkant, de randen ingebrand en meer lokaal contrast. Bij een foto zonder lucht bovenin gebruik je hem niet of brand je met de hand. Met <strong>Sterkte van Adams</strong> neem je minder.</li>
 <li><strong>Zwartniveau voor de printer</strong> (donkerste waarde, 0 tot 40 van 255): het donkerste van het beeld ligt op dit niveau in plaats van op zuiver zwart, voor een printer die de donkerste tonen als één zwart afdrukt. Standaard 0.</li>
 <li><strong>Meer toon-instellingen</strong>: Lichten, Witten, Zwarten, Lab Glow, Lab Fade, Soft Highs en Soft Lows.</li>
 </ul>
 <h2>Zones</h2>
 <p>Elf lange schuiven, één per zone van 0 (zwart) tot X (wit), met V als middengrijs. 1,0 is precies een stap van de zonebalk onder het beeld, ongeveer een stop. Een zone die je verschuift neemt de zones ernaast mee; <strong>Veer naar de volgende zones (%)</strong> bepaalt hoe zacht (standaard 70). Beweeg over een schuif om alleen die zone op het beeld te zien. <strong>Zones terug op 0</strong> zet ze terug.</p>
+<h2>Zonekaart</h2>
+<p>De zones zijn die van Ansel Adams, van 0 tot en met X (Chris Johnson telt in <em>The Practical Zone System</em> tot IX). De waarde is het midden van de zone in een 8-bits beeld, van 0 (zwart) tot 255 (wit); daarnaast staat van welke tot welke waarde BWConvert iets in die zone telt. Zone V is 18% grijs, en dat is in sRGB 118. Van zwart tot V zijn het vijf gelijke stappen, en van V tot wit nog eens vijf.</p>
+<table class="zonekaart">
+<thead><tr><th>Zone</th><th>Waarde</th><th>Van tot</th><th>Zo hoort het eruit te zien</th></tr></thead>
+<tbody>
+<tr><td class="vlak" style="background:rgb(0,0,0);color:#fff">0</td><td class="getal">0</td><td class="getal">0&ndash;11</td><td>Zwart, zonder enige tekening.</td></tr>
+<tr><td class="vlak" style="background:rgb(24,24,24);color:#fff">I</td><td class="getal">24</td><td class="getal">12&ndash;35</td><td>Bijna zwart, nog geen structuur: diepe kieren.</td></tr>
+<tr><td class="vlak" style="background:rgb(47,47,47);color:#fff">II</td><td class="getal">47</td><td class="getal">36&ndash;58</td><td>Zwart met een eerste spoor van structuur: zwarte stof, zwart haar, diepe schaduw.</td></tr>
+<tr><td class="vlak" style="background:rgb(71,71,71);color:#fff">III</td><td class="getal">71</td><td class="getal">59&ndash;82</td><td>Donkergrijs met volle tekening, de belangrijke schaduwen: donker blad, bruin haar, een spijkerbroek.</td></tr>
+<tr><td class="vlak" style="background:rgb(94,94,94);color:#fff">IV</td><td class="getal">94</td><td class="getal">83&ndash;105</td><td>Donker middengrijs: een donkere huid, schaduw in een landschap.</td></tr>
+<tr><td class="vlak" style="background:rgb(118,118,118);color:#fff">V</td><td class="getal">118</td><td class="getal">106&ndash;131</td><td><strong>Middengrijs, de grijskaart van 18%</strong>: steen, verweerd hout, een diepblauwe lucht.</td></tr>
+<tr><td class="vlak" style="background:rgb(145,145,145);color:#000">VI</td><td class="getal">145</td><td class="getal">132&ndash;158</td><td>Licht middengrijs: een lichte huid in het licht.</td></tr>
+<tr><td class="vlak" style="background:rgb(173,173,173);color:#000">VII</td><td class="getal">173</td><td class="getal">159&ndash;186</td><td>Lichtgrijs met volle tekening, de belangrijke lichten: beton in de zon, lichte kleding.</td></tr>
+<tr><td class="vlak" style="background:rgb(200,200,200);color:#000">VIII</td><td class="getal">200</td><td class="getal">187&ndash;213</td><td>Wit met structuur: sneeuw, papier, een witte muur.</td></tr>
+<tr><td class="vlak" style="background:rgb(228,228,228);color:#000">IX</td><td class="getal">228</td><td class="getal">214&ndash;241</td><td>Wit, bijna zonder tekening.</td></tr>
+<tr><td class="vlak" style="background:rgb(255,255,255);color:#000">X</td><td class="getal">255</td><td class="getal">242&ndash;255</td><td>Papierwit, zonder tekening: lampen, schittering.</td></tr>
+</tbody>
+</table>
+<p>Met <strong>Zones</strong> onder het beeld zie je in welke zone elk deel van je foto ligt.</p>
 <h2>Haze, texture en clarity</h2>
 <p>Dezelfde bewerkingen als in LightCraft, op het eindbeeld: <strong>Haze</strong> haalt nevel weg (+) of voegt hem toe (−), <strong>Texture</strong> werkt op fijn detail, <strong>Clarity</strong> op lokaal contrast zonder halo. <strong>Korrel sparen</strong> haalt een deel van het effect weg waar het detail zo klein is als korrel. Bij 0 blijft het beeld precies zoals het was.</p>
 <h2>Detail: lokaal contrast en verscherpen</h2>
 <ul>
 <li><strong>Lokaal contrast</strong> (min = zachter) met een <strong>straal</strong> in procenten van de lange zijde.</li>
 <li><strong>Verscherpen (%)</strong> met een <strong>straal</strong> in pixels van het volle formaat, <strong>Detail</strong> (laag = geen halo's langs harde randen) en <strong>Masker</strong> (spaart vlakke delen en korrel).</li>
-<li>Verscherpen beoordeel je op 100 %: in een verkleind voorbeeld doet een straal onder de 0,4 pixel niets.</li>
+<li>Verscherpen beoordeel je op 100 %: in een verkleind voorbeeld doet een straal onder de 0,4 pixel niets. Zet daarom het <strong>vergrootglas</strong> aan (vakje bovenaan dit blok en bij Haze, texture en clarity): een stukje van het beeld op ware grootte, bijgewerkt terwijl je schuift. Klik op het beeld om het te verplaatsen. Het laat haze, de inbranding van Adams en burn &amp; dodge weg.</li>
 </ul>
 <h2>Onder het beeld</h2>
 <p>De balk met <strong>Zones</strong> en <strong>Clipping</strong> (zie <a href="general.html">Aan de slag</a>) helpt bij het beoordelen: rood is wit zonder tekening, blauw is zwart zonder tekening. Staat er "waarschijnlijk flets", dan heeft het beeld geen zuiver wit of zwart.</p>
