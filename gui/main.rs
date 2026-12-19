@@ -302,6 +302,8 @@ struct App {
     zone_hover: Option<u8>,
     /// The zone whose slider the pointer is on: the picture shows that zone alone, even when the overlay is off.
     zone_focus: Option<u8>,
+    /// How sharp each scan of the folder is (the focus check): measured once, kept next to the negatives, and shown wherever it is useful.
+    focus_kept: std::collections::HashMap<PathBuf, negconvert::focus::FocusCheck>,
     // test aid for real mouse clicks (NEGCONVERT_REALCLICKS=N): events handed to egui in the next frames, and where the picture is
     injected: std::collections::VecDeque<Vec<egui::Event>>,
     canvas_geo: Option<(egui::Rect, egui::Rect, egui::Vec2)>,
@@ -777,7 +779,7 @@ impl App {
         std::thread::spawn(move || preview_thread(preview_rx, t, c, ahead));
         cc.egui_ctx.set_visuals(egui::Visuals::dark());
         let mut app = Self {
-            folder: None, zone_mode: match std::env::var("NEGCONVERT_SHOT_ZONES").as_deref() { Ok("kleur") => ZoneMode::Color, Ok("grijs") => ZoneMode::Gray, Ok("raster") => ZoneMode::Grid, _ => ZoneMode::Off }, zone_field: None, zone_id: 0, zone_tex: None, zone_hover: None, zone_focus: None, injected: Default::default(), canvas_geo: None, rc_targets: Vec::new(), rc_phase: 0, rc_idx: 0, rc_at: None, rc_pan: None, log_spots: None, clip_hi: std::env::var("NEGCONVERT_SHOT_CLIP").is_ok(), clip_lo: std::env::var("NEGCONVERT_SHOT_CLIP").is_ok(), clip_field: None, conv_clip_field: None, clip_conv: std::env::var("NEGCONVERT_SHOT_CLIP").as_deref() != Ok("beeld"), clip_tex: None, clip_black: std::env::var("NEGCONVERT_CLIP_BLACK").ok().and_then(|v| v.parse().ok()).unwrap_or(negconvert::zone0_max()), clip_white: 254, hist: None, zone_under: None, dodge_sel: 0, dodge_paint: false, dodge_radius: 150.0, dodge_opacity: 100.0, dodge_hardness: 50.0, live: None, shown_seq: 0, warn_since: None, drawing: Vec::new(), dodge_cut: false, drawing_cut: false, dodge_tex: HashMap::new(), show_selection: std::env::var("NEGCONVERT_HIDESEL").is_err(), tab: match std::env::var("NEGCONVERT_SHOT_TAB").as_deref() { Ok("film") => Tab::Film, Ok("kader") => Tab::Frame, Ok("conversie") => Tab::Conversion, Ok("export") => Tab::Export, Ok("instellingen") => Tab::Settings, Ok("burn") => Tab::BurnDodge, Ok("retouch") => Tab::Retouch, Ok("kopieer") => Tab::Copy, Ok("licht") => Tab::Light, _ => Tab::Film }, film: FilmInfo::default(), history: load_history(), files: vec![], selected: 0, settings: HashMap::new(), thumbs: HashMap::new(), thumb_edited: HashSet::new(), finished_psd: HashSet::new(),
+            folder: None, zone_mode: match std::env::var("NEGCONVERT_SHOT_ZONES").as_deref() { Ok("kleur") => ZoneMode::Color, Ok("grijs") => ZoneMode::Gray, Ok("raster") => ZoneMode::Grid, _ => ZoneMode::Off }, zone_field: None, zone_id: 0, zone_tex: None, zone_hover: None, zone_focus: None, focus_kept: std::collections::HashMap::new(), injected: Default::default(), canvas_geo: None, rc_targets: Vec::new(), rc_phase: 0, rc_idx: 0, rc_at: None, rc_pan: None, log_spots: None, clip_hi: std::env::var("NEGCONVERT_SHOT_CLIP").is_ok(), clip_lo: std::env::var("NEGCONVERT_SHOT_CLIP").is_ok(), clip_field: None, conv_clip_field: None, clip_conv: std::env::var("NEGCONVERT_SHOT_CLIP").as_deref() != Ok("beeld"), clip_tex: None, clip_black: std::env::var("NEGCONVERT_CLIP_BLACK").ok().and_then(|v| v.parse().ok()).unwrap_or(negconvert::zone0_max()), clip_white: 254, hist: None, zone_under: None, dodge_sel: 0, dodge_paint: false, dodge_radius: 150.0, dodge_opacity: 100.0, dodge_hardness: 50.0, live: None, shown_seq: 0, warn_since: None, drawing: Vec::new(), dodge_cut: false, drawing_cut: false, dodge_tex: HashMap::new(), show_selection: std::env::var("NEGCONVERT_HIDESEL").is_err(), tab: match std::env::var("NEGCONVERT_SHOT_TAB").as_deref() { Ok("film") => Tab::Film, Ok("kader") => Tab::Frame, Ok("conversie") => Tab::Conversion, Ok("export") => Tab::Export, Ok("instellingen") => Tab::Settings, Ok("burn") => Tab::BurnDodge, Ok("retouch") => Tab::Retouch, Ok("kopieer") => Tab::Copy, Ok("licht") => Tab::Light, _ => Tab::Film }, film: FilmInfo::default(), history: load_history(), files: vec![], selected: 0, settings: HashMap::new(), thumbs: HashMap::new(), thumb_edited: HashSet::new(), finished_psd: HashSet::new(),
             view: View::Result, preview: None, preview_note: String::new(), preview_error: None, result_info: None, dust_mode: false, dust_radius: 40.0, suggest_sens: 70.0, slim_suggest: std::env::var("NEGCONVERT_SLIM").is_ok(), quiet_suggest: std::env::var("NEGCONVERT_QUIET").is_ok(), show_measure: false, lens_list: None, lens_filter: String::new(), flat_names: negconvert::flatfield::names(), flat_shown: None, flat_new_name: String::new(), flat_busy: false, flat_status: String::new(), flat_delete_ask: false,
             pick_colour: false, colour_drag: None, suggestions: Vec::new(), spots_undo: None, spot_stroke: None, stroke_n: 0, last_added: 0, play_idx: 0, play_at: None, film_measure: None, follow: None, follow_run: 0, follow_stop: Arc::new(AtomicBool::new(false)), follow_source: Vec::new(), follow_rows: Vec::new(), follow_added: Vec::new(), follow_failed: 0, grade_progress: None, grade_run: 0, grade_stop: Arc::new(AtomicBool::new(false)), grade_rows: Vec::new(), grade_proposed: None, grade_undo: Vec::new(), wipe_ask: None, wipe_undo: None, film_run: 0, film_frames: Vec::new(), film_levels: None, pick_base: false, pick_white: false, sheet: Default::default(), sheet_progress: None, sheet_done: None, sheet_stop: Arc::new(AtomicBool::new(false)), shots: HashMap::new(), shots_run: Default::default(), crop_undo: None, pick_from: None, pending_base: None, export_psd: false, export_tiff: false, export_dng: false, export_tiff_gray: false, export_packing: negconvert::TiffPacking::Zip, export_jpg: false, export_jpg_quality: negconvert::DEFAULT_JPG_QUALITY, export_dialog: None, export_skip: HashSet::new(), sections: { let mut s = load_sections(); s.entry("export_kies".to_string()).or_insert(false); s }, copy_on: standard_copy_groups(), copy_to: None, preview_of: None, placeholder: None, brush: negconvert::Mode::Remove, brush_feather: 50.0, brush_opacity: 100.0, show_spots: true, sel_spot: None, src_drag: false, handle_at: None, preview_luma: None, zoom: 1.0, pan: egui::vec2(0.5, 0.5), scan_view: None, grip: None,
             busy: false, fast_pending: false, seq: 0, overwrite: false, status: tr!("Kies een map met gescande negatieven of digitale foto's (camera-raw).", "Choose a folder with scanned negatives or digital photos (camera raws).").into(),
@@ -806,6 +808,8 @@ impl App {
         // what was set for these negatives last time (picked dust, picture areas, rotation...)
         self.settings = load_settings(&dir).into_iter().map(|(n, s)| (dir.join(n), s)).filter(|(p, _)| self.files.contains(p)).collect();
         if !self.settings.is_empty() { self.status += &trf!(" ({} met bewaarde instellingen)", " ({} with saved settings)", self.settings.len()); }
+        // how sharp the scans were found to be last time
+        self.focus_kept = negconvert::focus::load_kept(&dir).into_iter().map(|(n, c)| (dir.join(n), c)).filter(|(p, _)| self.files.contains(p)).collect();
         self.fill_digital();
         self.thumbs.clear();
         self.thumb_edited.clear();
@@ -904,6 +908,16 @@ impl App {
         self.open_folder(ctx, dir);
     }
 
+    /// Keeps what the focus check found for a scan: the sharpness is a property of the scan, so it is shown on every tab and kept in the folder.
+    fn keep_focus(&mut self, path: PathBuf, f: negconvert::focus::FocusCheck) {
+        if self.focus_kept.get(&path) == Some(&f) { return; }
+        self.focus_kept.insert(path, f);
+        let Some(dir) = self.folder.clone() else { return };
+        let by_name: std::collections::HashMap<String, negconvert::focus::FocusCheck> = self.focus_kept.iter().filter_map(|(p, c)| p.file_name().and_then(|n| n.to_str()).map(|n| (n.to_string(), *c))).collect();
+        // a folder that can not be written to just does not keep it
+        let _ = negconvert::focus::save_kept(&dir, &by_name);
+    }
+
     fn save_now(&mut self) {
         self.dirty = false;
         let Some(dir) = self.folder.clone() else { return };
@@ -995,7 +1009,25 @@ impl App {
 
     /// The bar under the picture: how the zones are shown, and their key (a cell per zone, with its share of the picture).
     fn zone_bar(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::bottom("zones").show(ui, |ui| {
+        // on black, so what stands in it stays readable whatever the picture above it looks like
+        egui::Panel::bottom("zones").frame(egui::Frame::new().fill(egui::Color32::BLACK).inner_margin(egui::Margin::symmetric(8, 4))).show(ui, |ui| {
+            // what is known of this scan: how sharp it is (the same on every tab: it is the scan's), and what was found and done to it
+            let focus = self.current().and_then(|p| self.focus_kept.get(p)).copied();
+            let note = if self.view == View::Result && !self.busy && !self.preview_note.is_empty() { Some(self.preview_note.clone()) } else { None };
+            if focus.is_some() || note.is_some() {
+                ui.horizontal(|ui| {
+                    if let Some(f) = focus {
+                        let tone = match f.verdict() {
+                            negconvert::focus::Verdict::Sharp => egui::Color32::from_rgb(120, 190, 120),
+                            negconvert::focus::Verdict::Doubtful => egui::Color32::from_rgb(235, 190, 90),
+                            negconvert::focus::Verdict::Soft => egui::Color32::from_rgb(235, 120, 100),
+                        };
+                        ui.colored_label(tone, f.short()).on_hover_text(format!("{}\n\n{}", f.summary(), f.advice()));
+                        if note.is_some() { ui.separator(); }
+                    }
+                    if let Some(n) = &note { ui.add(egui::Label::new(egui::RichText::new(n).size(13.0).color(egui::Color32::from_gray(190))).truncate()).on_hover_text(n); }
+                });
+            }
             ui.horizontal(|ui| {
                 ui.label(tr!("Zones:", "Zones:"));
                 for (mode, label) in [(ZoneMode::Off, tr!("Uit", "Off")), (ZoneMode::Color, tr!("Kleur", "Color")), (ZoneMode::Gray, tr!("Grijs", "Grey")), (ZoneMode::Grid, tr!("Raster", "Grid"))] {
@@ -1954,7 +1986,9 @@ impl App {
                             }
                             self.preview_note = note;
                             self.preview_of = self.current().cloned();
+                            let found = info.check.focus;
                             self.result_info = Some(info);
+                            if let (true, Some(path), Some(f)) = (latest, self.current().cloned(), found) { self.keep_focus(path, f); }
                             if latest { self.prefetch_next(); }
                         }
                         Ok(Out::Base(rgb)) => {
@@ -3015,6 +3049,13 @@ fn right_scroll(ui: &mut egui::Ui) -> egui::ScrollArea {
     egui::ScrollArea::vertical().auto_shrink([false, false]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
 }
 
+/// The scroll area of the strip of pictures at the bottom: the wheel scrolls it sideways, without Shift (turned down it goes to the right,
+/// to the later pictures, turned up to the left).
+fn strip_scroll(ui: &mut egui::Ui) -> egui::ScrollArea {
+    ui.style_mut().always_scroll_the_only_direction = true;
+    egui::ScrollArea::horizontal()
+}
+
 /// The picture shows the zone of the slider the pointer is on (`focus`). True when something changed.
 fn zone_sliders(ui: &mut egui::Ui, zones: &mut [f32; 11], focus: &mut Option<u8>) -> bool {
     let mut changed = false;
@@ -3746,7 +3787,7 @@ impl eframe::App for App {
         if !matches!(self.tab, Tab::Film | Tab::Settings) {
         egui::Panel::bottom("strip").resizable(false).show(ui, |ui| {
             ui.add_space(4.0);
-            egui::ScrollArea::horizontal().show(ui, |ui| {
+            strip_scroll(ui).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     for (i, f) in self.files.iter().enumerate() {
                         let stem = f.file_stem().and_then(|s| s.to_str()).unwrap_or("");
@@ -3770,6 +3811,15 @@ impl eframe::App for App {
                                 let n_spots = self.settings.get(f).map(|s| s.spots.len()).unwrap_or(0);
                                 if n_spots > 0 { ui.small(egui::RichText::new(trf!("stof {n_spots}", "dust {n_spots}")).color(egui::Color32::from_rgb(90, 190, 255))); }
                                 if done { ui.small(egui::RichText::new(tr!("klaar", "done")).color(egui::Color32::from_rgb(110, 200, 120))); }
+                                // a scan that is not (certainly) in focus: to be seen at a glance, so it can be scanned again
+                                if let Some(c) = self.focus_kept.get(f) {
+                                    let (word, tone) = match c.verdict() {
+                                        negconvert::focus::Verdict::Sharp => ("", egui::Color32::TRANSPARENT),
+                                        negconvert::focus::Verdict::Doubtful => (tr!("scherpte?", "focus?"), egui::Color32::from_rgb(235, 190, 90)),
+                                        negconvert::focus::Verdict::Soft => (tr!("onscherp", "soft"), egui::Color32::from_rgb(235, 120, 100)),
+                                    };
+                                    if !word.is_empty() { ui.small(egui::RichText::new(word).color(tone)).on_hover_text(c.short()); }
+                                }
                             });
                         });
                         ui.add_space(6.0);
@@ -3808,7 +3858,7 @@ impl eframe::App for App {
                 let measured_here = self.result_info.filter(|_| self.preview_of.as_ref() == self.current());
                 let (film_base, auto_base, measured) = (self.film.film_base, measured_here.and_then(|i| i.base), measured_here.is_some());
                 let scan_check = measured_here.and_then(|i| i.check.scan);
-                let focus_check = measured_here.and_then(|i| i.check.focus);
+                let focus_check = measured_here.and_then(|i| i.check.focus).or_else(|| self.current().and_then(|p| self.focus_kept.get(p)).copied());
                 let as_shot = measured_here.and_then(|i| i.check.as_shot);
                 let keystone_check = measured_here.and_then(|i| i.check.keystone);
                 let field_fit = measured_here.and_then(|i| i.check.fit);
@@ -4517,8 +4567,6 @@ impl eframe::App for App {
             }
             if self.busy {
                 ui.painter().text(ui.max_rect().left_top() + egui::vec2(12.0, 12.0), egui::Align2::LEFT_TOP, tr!("bezig…", "working…"), egui::FontId::proportional(15.0), ACCENT);
-            } else if self.view == View::Result && !self.preview_note.is_empty() {
-                ui.painter().text(ui.max_rect().left_bottom() + egui::vec2(12.0, -10.0), egui::Align2::LEFT_BOTTOM, &self.preview_note, egui::FontId::proportional(13.0), egui::Color32::from_gray(170));
             }
         });
 
@@ -4977,5 +5025,65 @@ mod tests {
         assert_eq!(std::fs::read_to_string(dir.join("nl").join("film.html")).unwrap(), help_file("nl/film.html"));
         assert_eq!(std::fs::read_to_string(dir.join("stijl.css")).unwrap(), help_file("stijl.css"));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod strip_tests {
+    use super::*;
+
+    /// A strip of 40 pictures of 150 x 100 points in a window of 600 x 200, the pointer on it. Every entry of `wheel` is one frame; a
+    /// non-zero entry turns the wheel by that many points in that frame. After the last one, a few quiet frames let egui's smoothing finish.
+    /// Gives, for each entry, how far the strip has scrolled to the right (points) once it has come to rest. The pointer is on the pictures
+    /// themselves (not on a scroll bar).
+    fn offsets(wheel: &[egui::Vec2], with_strip_scroll: bool) -> Vec<f32> {
+        let ctx = egui::Context::default();
+        let mut offset = 0.0;
+        let mut seen = Vec::new();
+        let mut t = 0.0;
+        let mut frame = |events: Vec<egui::Event>, offset: &mut f32| {
+            t += 0.016;
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600.0, 200.0))), time: Some(t), events, ..Default::default() };
+            ctx.run_ui(input, |ui| {
+                let area = if with_strip_scroll { strip_scroll(ui) } else { egui::ScrollArea::horizontal() };
+                area.id_salt("strip").show(ui, |ui| {
+                    ui.horizontal(|ui| for i in 0..40 { let r = ui.add_sized([150.0, 100.0], egui::Button::new("x")); if i == 0 { *offset = r.rect.min.x; } });
+                });
+            }).drop_without_applying_deltas();
+        };
+        frame(vec![egui::Event::PointerMoved(egui::pos2(300.0, 50.0))], &mut offset);
+        let start = offset;
+        for w in wheel {
+            if *w != egui::Vec2::ZERO {
+                let e = egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: *w, phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE };
+                frame(vec![e], &mut offset);
+            }
+            for _ in 0..40 { frame(Vec::new(), &mut offset); }
+            seen.push(start - offset); // how far the first picture has gone to the left, so how far the strip has gone to the right
+        }
+        seen
+    }
+
+    #[test]
+    fn the_wheel_scrolls_the_strip_sideways() {
+        // down: to the right; up: back to the left
+        let down = egui::vec2(0.0, -120.0);
+        let up = egui::vec2(0.0, 120.0);
+        let o = offsets(&[down, down, up], true);
+        assert!(o[0] > 0.0, "down should go to the right: {o:?}");
+        assert!(o[1] > o[0], "down again should go further: {o:?}");
+        assert!(o[2] < o[1], "up should go back to the left: {o:?}");
+    }
+
+    #[test]
+    fn without_the_setting_the_wheel_does_nothing_here() {
+        // why strip_scroll exists: a plain horizontal scroll area only follows the wheel with Shift held
+        assert_eq!(offsets(&[egui::vec2(0.0, -120.0)], false)[0], 0.0);
+    }
+
+    #[test]
+    fn the_strip_does_not_scroll_before_the_wheel_is_turned() {
+        let o = offsets(&[egui::Vec2::ZERO], true);
+        assert_eq!(o[0], 0.0);
     }
 }
