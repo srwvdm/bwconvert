@@ -57,8 +57,8 @@ Looked at for ideas (NegPy: that a flat field exists as a feature), but **no cod
 You need a Rust toolchain (1.95 or newer, as LightCraft asks), `git` and internet for the first build (Cargo fetches the other crates).
 
 ```bash
-git clone https://github.com/srwvdm/negconvert.git
-cd negconvert
+git clone https://github.com/srwvdm/bwconvert.git
+cd bwconvert
 ./build.sh            # puts the sources into lightcraft/apps, tests, builds
 ```
 
@@ -149,8 +149,8 @@ Bekeken voor ideeën, maar **er wordt geen code, data of modelgewicht gebruikt**
 Je hebt een Rust-toolchain (1.95 of nieuwer, zoals LightCraft vraagt), `git` en internet voor de eerste bouw nodig (Cargo haalt de overige crates op).
 
 ```bash
-git clone https://github.com/srwvdm/negconvert.git
-cd negconvert
+git clone https://github.com/srwvdm/bwconvert.git
+cd bwconvert
 ./build.sh            # zet de bron in lightcraft/apps, test, bouwt
 ```
 
