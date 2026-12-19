@@ -110,16 +110,31 @@ fn weights(k: &[f32], t: f32) -> [f32; 6] {
     w.map(|v| v / sum)
 }
 
-/// The taps for pixel position (x, y) of the image `w x h` (pixel centres at +0.5); beyond the edge the edge pixel is repeated.
-fn taps(k: &[f32], w: usize, h: usize, x: f64, y: f64) -> Taps {
+/// Where a place lies in the image: the whole pixel before it (`x0`, `y0`) and the weights of the six columns and rows round it.
+struct Place { x0: usize, y0: usize, wx: [f32; 6], wy: [f32; 6] }
+
+/// The place of pixel position (x, y) of the image `w x h` (pixel centres at +0.5).
+fn place(k: &[f32], w: usize, h: usize, x: f64, y: f64) -> Place {
     let (fx, fy) = ((x - 0.5).clamp(0.0, (w - 1) as f64), (y - 0.5).clamp(0.0, (h - 1) as f64));
     let (x0, y0) = (fx.floor() as usize, fy.floor() as usize);
     let (tx, ty) = ((fx - x0 as f64) as f32, (fy - y0 as f64) as f32);
+    Place { x0, y0, wx: weights(k, tx), wy: weights(k, ty) }
+}
+
+impl Place {
+    /// Whether all six columns and rows lie in the image (two pixels from the left and top edge, three from the right and bottom one):
+    /// they are then next to one another and nothing has to be repeated at the edge.
+    fn inside(&self, w: usize, h: usize) -> bool { self.x0 >= 2 && self.x0 + 3 < w && self.y0 >= 2 && self.y0 + 3 < h }
+}
+
+/// The taps for pixel position (x, y) of the image `w x h` (pixel centres at +0.5); beyond the edge the edge pixel is repeated.
+fn taps(k: &[f32], w: usize, h: usize, x: f64, y: f64) -> Taps {
+    let Place { x0, y0, wx, wy } = place(k, w, h, x, y);
     Taps {
         cols: std::array::from_fn(|i| (x0 + i).saturating_sub(2).min(w - 1)),
         rows: std::array::from_fn(|j| (y0 + j).saturating_sub(2).min(h - 1)),
-        wx: weights(k, tx),
-        wy: weights(k, ty),
+        wx,
+        wy,
     }
 }
 
@@ -137,6 +152,44 @@ fn sample(data: &[[f32; 3]], w: usize, t: &Taps, c: usize) -> f32 {
     }
     let near = [(2, 2), (2, 3), (3, 2), (3, 3)].map(|(j, i)| data[t.rows[j] * w + t.cols[i]][c]);
     sum.max(near.iter().fold(0f32, |lo, &v| lo.min(v)))
+}
+
+/// [`sample`] for a place that is [`Place::inside`] the image: the six columns and rows are next to one another, so the pixels are read
+/// as a slice of six, without the index tables and the bounds checks of the general way. The sums are done in the same order, so the
+/// value is the same, bit for bit.
+#[inline(always)]
+fn sample_inside(data: &[[f32; 3]], w: usize, p: &Place, c: usize) -> f32 {
+    let mut sum = 0f32;
+    for (j, wy) in p.wy.iter().enumerate() {
+        let from = (p.y0 + j - 2) * w + p.x0 - 2;
+        let row = &data[from..from + 6];
+        let mut line = 0f32;
+        for (i, wx) in p.wx.iter().enumerate() { line += wx * row[i][c]; }
+        sum += wy * line;
+    }
+    let (a, b) = (p.y0 * w + p.x0, (p.y0 + 1) * w + p.x0);
+    let near = [data[a][c], data[a + 1][c], data[b][c], data[b + 1][c]];
+    sum.max(near.iter().fold(0f32, |lo, &v| lo.min(v)))
+}
+
+/// [`sample_inside`] for the three colours at once (when they come from the same place): one pass over the 36 pixels for all three.
+#[inline(always)]
+fn sample_inside3(data: &[[f32; 3]], w: usize, p: &Place) -> [f32; 3] {
+    let mut sum = [0f32; 3];
+    for (j, wy) in p.wy.iter().enumerate() {
+        let from = (p.y0 + j - 2) * w + p.x0 - 2;
+        let row = &data[from..from + 6];
+        let mut line = [0f32; 3];
+        for (i, wx) in p.wx.iter().enumerate() { for c in 0..3 { line[c] += wx * row[i][c]; } }
+        for c in 0..3 { sum[c] += wy * line[c]; }
+    }
+    let (a, b) = (p.y0 * w + p.x0, (p.y0 + 1) * w + p.x0);
+    let mut out = [0f32; 3];
+    for c in 0..3 {
+        let near = [data[a][c], data[a + 1][c], data[b][c], data[b + 1][c]];
+        out[c] = sum[c].max(near.iter().fold(0f32, |lo, &v| lo.min(v)));
+    }
+    out
 }
 
 /// A reduced copy of the scan (about `long_edge` pixels) to estimate the colour fringing on: it is a ratio, so the size
@@ -170,6 +223,7 @@ pub fn apply(scan: &mut Scan, o: &LensOptions) -> String { apply_with_grid(scan,
 /// [`apply`] with the warp calculated exactly every `grid` pixels (1 = for every pixel).
 pub fn apply_with_grid(scan: &mut Scan, o: &LensOptions, grid: usize) -> String {
     if !o.on && !o.ca && o.persp.is_none() { return String::new(); }
+    let t0 = std::time::Instant::now();
     let (w, h) = (scan.w, scan.h);
     let mut s = DevelopSettings::default();
     s.optics.lens_profile = o.on;
@@ -181,6 +235,7 @@ pub fn apply_with_grid(scan: &mut Scan, o: &LensOptions, grid: usize) -> String 
             Err(e) => (None, trf!("lenscorrectie niet toegepast: {e}", "lens correction not applied: {e}")),
         }
     } else { (None, String::new()) };
+    let t_profile = t0.elapsed();
     let mut warp = Warp::from_settings(w as f64, h as f64, &s, profile.as_ref());
     if o.ca {
         let a = estimate_lateral_ca(&reduced(scan, 3000));
@@ -197,14 +252,19 @@ pub fn apply_with_grid(scan: &mut Scan, o: &LensOptions, grid: usize) -> String 
     // holder's edge brighter and upset the search for the frame, which is done on the scan as it is.
     if warp.has_gain() { scan.gain = Some(Arc::new(warp.clone())); }
     if !warp.moves_pixels() && !warp.per_channel() { return note; }
+    let t_ca = t0.elapsed();
     let src = std::mem::take(&mut scan.data);
-    scan.data = resample(&src, w, h, &warp, grid.max(1));
+    // (NEGCONVERT_LENS_REFERENCE=1 takes the first way of sampling instead: to time the two against one another and see that the picture is the same)
+    scan.data = if std::env::var_os("NEGCONVERT_LENS_REFERENCE").is_some() { resample_reference(&src, w, h, &warp, grid.max(1)) } else { resample(&src, w, h, &warp, grid.max(1)) };
+    let t_resampled = t0.elapsed();
+    drop(src);
+    if std::env::var("NEGTIME").is_ok() { eprintln!("lenscorrectie {w}x{h}: profiel {:.0} ms, kleurfout schatten tot {:.0} ms, omzetten tot {:.0} ms, oude scan weggooien tot {:.0} ms", t_profile.as_secs_f32() * 1000.0, t_ca.as_secs_f32() * 1000.0, t_resampled.as_secs_f32() * 1000.0, t0.elapsed().as_secs_f32() * 1000.0); }
     note
 }
 
-/// The scan `src` (`w x h`) as the warp sees it: every pixel taken from where the warp says it comes from, per colour.
-/// The places are calculated at every `grid`-th pixel and interpolated in between.
-pub fn resample(src: &[[f32; 3]], w: usize, h: usize, warp: &Warp, grid: usize) -> Vec<[f32; 3]> {
+/// The places the pixels come from, calculated exactly at every `grid`-th pixel: rows of nodes, three colours each, worked out in rows over
+/// the threads (a few hundred thousand points).
+fn warp_nodes(warp: &Warp, w: usize, h: usize, grid: usize, threads: usize) -> Vec<Vec<[[f32; 2]; 3]>> {
     let per_channel = warp.per_channel();
     let (gw, gh) = (w.div_ceil(grid) + 2, h.div_ceil(grid) + 2);
     let nodes = |gy: usize| -> Vec<[[f32; 2]; 3]> {
@@ -215,8 +275,6 @@ pub fn resample(src: &[[f32; 3]], w: usize, h: usize, warp: &Warp, grid: usize) 
             [0, 1, 2].map(|c| { let q = at(c); [q.x as f32, q.y as f32] })
         }).collect()
     };
-    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
-    // the nodes first (a few hundred thousand points), in rows over the threads
     let mut table: Vec<Vec<[[f32; 2]; 3]>> = vec![Vec::new(); gh];
     let per = gh.div_ceil(threads);
     std::thread::scope(|sc| {
@@ -225,6 +283,68 @@ pub fn resample(src: &[[f32; 3]], w: usize, h: usize, warp: &Warp, grid: usize) 
             sc.spawn(move || for (i, row) in chunk.iter_mut().enumerate() { *row = nodes(ci * per + i); });
         }
     });
+    table
+}
+
+/// The place colour `c` of the pixel at (`gx` + `tx`, `gy` + `ty`) of the node grid comes from: between the four nodes round it.
+#[inline(always)]
+fn place_between(top: &[[[f32; 2]; 3]], bottom: &[[[f32; 2]; 3]], gx: usize, tx: f32, ty: f32, c: usize) -> (f64, f64) {
+    let lerp = |i: usize| {
+        let (a, b, cc, d) = (top[gx][c][i], top[gx + 1][c][i], bottom[gx][c][i], bottom[gx + 1][c][i]);
+        (a * (1.0 - tx) + b * tx) * (1.0 - ty) + (cc * (1.0 - tx) + d * tx) * ty
+    };
+    (lerp(0) as f64, lerp(1) as f64)
+}
+
+/// The scan `src` (`w x h`) as the warp sees it: every pixel taken from where the warp says it comes from, per colour.
+/// The places are calculated at every `grid`-th pixel and interpolated in between. A pixel is a Lanczos-3 sample of 6 x 6 pixels per
+/// colour; for nearly all of them (all but a rim of three pixels) the 36 are read as six slices of six, which is the same sum as
+/// [`resample_reference`] makes, bit for bit, and a good deal faster.
+pub fn resample(src: &[[f32; 3]], w: usize, h: usize, warp: &Warp, grid: usize) -> Vec<[f32; 3]> {
+    let per_channel = warp.per_channel();
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    let table = warp_nodes(warp, w, h, grid, threads);
+    let mut out = vec![[0f32; 3]; w * h];
+    let rows = h.div_ceil(threads);
+    let inv = 1.0 / grid as f32;
+    let k = kernel();
+    std::thread::scope(|sc| {
+        for (ci, chunk) in out.chunks_mut(rows * w).enumerate() {
+            let table = &table;
+            sc.spawn(move || {
+                let first = ci * rows;
+                for (ri, line) in chunk.chunks_mut(w).enumerate() {
+                    let y = first + ri;
+                    let (gy, ty) = (y / grid, (y % grid) as f32 * inv);
+                    let (top, bottom) = (&table[gy], &table[gy + 1]);
+                    for (x, o) in line.iter_mut().enumerate() {
+                        let (gx, tx) = (x / grid, (x % grid) as f32 * inv);
+                        if per_channel {
+                            for c in 0..3 {
+                                let (px, py) = place_between(top, bottom, gx, tx, ty, c);
+                                let p = place(k, w, h, px, py);
+                                o[c] = if p.inside(w, h) { sample_inside(src, w, &p, c) } else { sample(src, w, &taps(k, w, h, px, py), c) };
+                            }
+                        } else {
+                            // without colour fringing correction the three colours come from the same place
+                            let (px, py) = place_between(top, bottom, gx, tx, ty, 0);
+                            let p = place(k, w, h, px, py);
+                            *o = if p.inside(w, h) { sample_inside3(src, w, &p) } else { let t = taps(k, w, h, px, py); [0, 1, 2].map(|c| sample(src, w, &t, c)) };
+                        }
+                    }
+                }
+            });
+        }
+    });
+    out
+}
+
+/// [`resample`] the way it was made first: every sample through the general [`sample`] with its tables of columns and rows. Kept as the
+/// reference that the faster one must equal (a test), and for timing the two against one another.
+pub fn resample_reference(src: &[[f32; 3]], w: usize, h: usize, warp: &Warp, grid: usize) -> Vec<[f32; 3]> {
+    let per_channel = warp.per_channel();
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    let table = warp_nodes(warp, w, h, grid, threads);
     let mut out = vec![[0f32; 3]; w * h];
     let rows = h.div_ceil(threads);
     let inv = 1.0 / grid as f32;
@@ -241,13 +361,7 @@ pub fn resample(src: &[[f32; 3]], w: usize, h: usize, warp: &Warp, grid: usize) 
                     for (x, o) in line.iter_mut().enumerate() {
                         let (gx, tx) = (x / grid, (x % grid) as f32 * inv);
                         // the place colour `c` comes from, between the four nodes around this pixel
-                        let taps_of = |c: usize| {
-                            let lerp = |i: usize| {
-                                let (a, b, cc, d) = (top[gx][c][i], top[gx + 1][c][i], bottom[gx][c][i], bottom[gx + 1][c][i]);
-                                (a * (1.0 - tx) + b * tx) * (1.0 - ty) + (cc * (1.0 - tx) + d * tx) * ty
-                            };
-                            taps(k, w, h, lerp(0) as f64, lerp(1) as f64)
-                        };
+                        let taps_of = |c: usize| { let (px, py) = place_between(top, bottom, gx, tx, ty, c); taps(k, w, h, px, py) };
                         // without colour fringing correction the three colours come from the same place
                         let shared = (!per_channel).then(|| taps_of(0));
                         for c in 0..3 { o[c] = sample(src, w, &shared.unwrap_or_else(|| taps_of(c)), c); }
@@ -268,6 +382,54 @@ mod tests {
         (0..w * h).map(|i| { let v = f(i % w, i / w); [v, v * 0.5, v * 2.0] }).collect()
     }
     fn at(data: &[[f32; 3]], w: usize, h: usize, x: f64, y: f64, c: usize) -> f32 { sample(data, w, &taps(kernel(), w, h, x, y), c) }
+
+    /// The quick way of sampling is the same sum as the general one: the same value, bit for bit, with the colours from one place or each
+    /// from its own, and at the rim of the image (where the six columns and rows are not all there and the quick way hands over).
+    #[test]
+    fn the_quick_resample_equals_the_reference_bit_for_bit() {
+        let (w, h) = (211usize, 157usize);
+        // a busy image, with the finest detail and values both side of the kernel's ringing
+        let img: Vec<[f32; 3]> = (0..w * h).map(|i| { let (x, y) = (i % w, i / w); let n = ((x * 73856093) ^ (y * 19349663)) % 1000; [n as f32 / 1000.0, ((x + 2 * y) % 17) as f32 / 16.0, if (x / 3 + y / 2) % 2 == 0 { 0.0 } else { 1.0 }] }).collect();
+        for (k1, ca) in [(0.03, [0.0, 0.0, 0.0]), (-0.02, [0.004, 0.0, -0.003]), (0.0, [0.0, 0.0, 0.002])] {
+            let mut warp = Warp::identity(w as f64, h as f64);
+            (warp.k1, warp.ca) = (k1, ca);
+            for grid in [1, 8] {
+                let (quick, reference) = (resample(&img, w, h, &warp, grid), resample_reference(&img, w, h, &warp, grid));
+                let differ = quick.iter().zip(&reference).filter(|(a, b)| a.map(f32::to_bits) != b.map(f32::to_bits)).count();
+                assert_eq!(differ, 0, "k1 {k1}, ca {ca:?}, grid {grid}: {differ} pixels differ");
+                assert!(quick != img, "the warp moved something");
+            }
+        }
+    }
+
+    /// Not a test: the cost of the parts of one sample, on one core (`cargo test --release -p negconvert microbench_lens -- --ignored --nocapture`).
+    #[test]
+    #[ignore]
+    fn microbench_lens() {
+        use std::hint::black_box;
+        let (w, h) = (2000usize, 1500usize);
+        let img = image(w, h, |x, y| ((x * 7 + y * 13) % 101) as f32 / 100.0);
+        let k = kernel();
+        let n = 4_000_000usize;
+        let per = |label: &str, t: std::time::Instant| println!("{label:34} {:6.1} ns", t.elapsed().as_secs_f64() * 1e9 / n as f64);
+        let t = std::time::Instant::now();
+        let mut acc = 0f32;
+        for i in 0..n { acc += weights(k, black_box((i % 1000) as f32 / 1000.0))[2]; }
+        per("weights (one axis)", t); black_box(acc);
+        let t = std::time::Instant::now();
+        let mut acc = 0usize;
+        for i in 0..n { let p = place(k, w, h, black_box(300.5 + (i % 1000) as f64 * 0.137), black_box(200.5 + (i % 777) as f64 * 0.171)); acc += p.x0; }
+        per("place (two axes, with weights)", t); black_box(acc);
+        let p = place(k, w, h, 1000.3, 700.6);
+        let t = std::time::Instant::now();
+        let mut acc = 0f32;
+        for i in 0..n { acc += sample_inside(black_box(&img), w, &p, i % 3); }
+        per("sample_inside (36 taps, 1 colour)", t); black_box(acc);
+        let t = std::time::Instant::now();
+        let mut acc = 0f32;
+        for _ in 0..n { acc += sample_inside3(black_box(&img), w, &p)[1]; }
+        per("sample_inside3 (36 taps, 3 colours)", t); black_box(acc);
+    }
 
     #[test]
     fn the_centre_of_a_pixel_gives_that_pixel() {

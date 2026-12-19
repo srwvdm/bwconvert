@@ -395,6 +395,8 @@ Dit blok staat er alleen in een map die op [[film|Film]] op **Digitaal** staat.
 - **Contrast** (−100 tot +100) en **Schaduwen (Darks)**.
 - **Witclip**: lichten herstellen (+) of meer afknippen (−). **Zwartclip**: de donkerste tonen oplichten (+) of meer afknippen (−).
 - **Salgado**: een knop bovenaan. Hij maakt de schaduwen en middentonen zo donker als in *Amazônia* van Sebastião Salgado en laat de lichten staan: het onderste deel van het beeld zakt ongeveer een zone, alles vanaf het lichte grijs blijft waar het was. Met **Sterkte van Salgado** neem je minder. Nog een keer klikken zet hem uit.
+- **McCullin**: een knop naast Salgado. Het hele beeld wordt veel donkerder, zoals in *The Landscape* van Don McCullin: middengrijs zakt van ongeveer 120 naar 66 (bij Salgado naar 98) en alleen de kleine lichten blijven helder. De looks sluiten elkaar uit: een klik op een andere zet de eerste uit. Met **Sterkte van McCullin** neem je minder.
+- **Adams**: een knop naast McCullin. De afdruk van Ansel Adams, die bijna elke foto over het hele beeld dodgede en brandde: een zachte S-curve, de schaduwen geopend, grote lichte vlakken vastgehouden, de lucht ingebrand vanaf de bovenkant, de randen ingebrand en meer lokaal contrast. Bij een foto zonder lucht bovenin gebruik je hem niet of brand je met de hand. Met **Sterkte van Adams** neem je minder.
 - **Zwartniveau voor de printer** (donkerste waarde, 0 tot 40 van 255): het donkerste van het beeld ligt op dit niveau in plaats van op zuiver zwart, voor een printer die de donkerste tonen als één zwart afdrukt. Standaard 0.
 - **Meer toon-instellingen**: Lichten, Witten, Zwarten, Lab Glow, Lab Fade, Soft Highs en Soft Lows.
 
@@ -418,7 +420,7 @@ Dezelfde bewerkingen als in LightCraft, op het eindbeeld: **Haze** haalt nevel w
 
 - **Lokaal contrast** (min = zachter) met een **straal** in procenten van de lange zijde.
 - **Verscherpen (%)** met een **straal** in pixels van het volle formaat, **Detail** (laag = geen halo's langs harde randen) en **Masker** (spaart vlakke delen en korrel).
-- Verscherpen beoordeel je op 100 %: in een verkleind voorbeeld doet een straal onder de 0,4 pixel niets.
+- Verscherpen beoordeel je op 100 %: in een verkleind voorbeeld doet een straal onder de 0,4 pixel niets. Zet daarom het **vergrootglas** aan (vakje bovenaan dit blok en bij Haze, texture en clarity): een stukje van het beeld op ware grootte, bijgewerkt terwijl je schuift. Sleep het kader op het beeld (of klik op het beeld) om elders te kijken, en sleep het venster zelf als het in de weg zit. Het laat haze, de inbranding van Adams en burn & dodge weg.
 
 ## Onder het beeld
 
@@ -448,6 +450,8 @@ This block is only there in a folder that is set to **Digital** on [[film|Film]]
 - **Contrast** (−100 to +100) and **Darks**.
 - **White clip**: recover highlights (+) or clip more (−). **Black clip**: lift the darkest tones (+) or clip more (−).
 - **Salgado**: a button at the top. It makes the shadows and midtones as dark as in Sebastião Salgado's *Amazônia* and leaves the highlights: the lower part of the picture drops about a zone, everything from light grey up stays where it was. **Strength of Salgado** gives less of it. Click again to turn it off.
+- **McCullin**: a button next to Salgado. The whole picture gets much darker, as in Don McCullin's *The Landscape*: middle grey drops from about 120 to 66 (Salgado: 98) and only the small lights stay bright. The looks exclude each other: a click on another one turns the first off. **Strength of McCullin** gives less of it.
+- **Adams**: a button next to McCullin. Ansel Adams' print, which dodged and burnt nearly every picture all over: a gentle S-curve, the shadows opened, large light areas held back, the sky burnt in from the top, the edges burnt in and more local contrast. For a picture without sky at the top, do not use it, or burn by hand. **Strength of Adams** gives less of it.
 - **Black level for the printer** (darkest value, 0 to 40 out of 255): the darkest part of the picture lies at this level instead of pure black, for a printer that prints the darkest tones as one black. Default 0.
 - **More tone settings**: Lights, Whites, Blacks, Lab Glow, Lab Fade, Soft Highs and Soft Lows.
 
@@ -471,7 +475,7 @@ The same operations as in LightCraft, on the finished picture: **Haze** removes 
 
 - **Local contrast** (minus = softer) with a **radius** in percent of the long side.
 - **Sharpening (%)** with a **radius** in pixels at full size, **Detail** (low = no halos along hard edges) and **Masking** (spares flat areas and grain).
-- Judge sharpening at 100 %: in a reduced preview a radius under 0.4 pixel does nothing.
+- Judge sharpening at 100 %: in a reduced preview a radius under 0.4 pixel does nothing. Turn on the **loupe** (the box at the top of this block and at Haze, texture and clarity): a piece of the picture at full size, updated while you drag. Drag the frame on the picture (or click the picture) to look elsewhere, and drag the window itself if it is in the way. It leaves out haze, the burning-in of Adams and burn & dodge.
 
 ## Under the picture
 

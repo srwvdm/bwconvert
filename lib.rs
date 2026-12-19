@@ -18,9 +18,11 @@ mod lens;
 pub mod flatfield;
 pub mod mono;
 pub mod scancheck;
+pub mod focus;
 pub mod framecheck;
 pub mod fieldfit;
 mod icc;
+mod tiffpar;
 pub mod digitaal;
 pub mod contactvel;
 pub use digitaal::{GreyFrom, WhiteBalance, default_settings as digital_settings};
@@ -577,6 +579,12 @@ pub struct Settings {
     pub blacks: f32,
     /// Shadows and midtones as dark as in Salgado's Amazônia, 0..100 (0 = off); see [`zones::salgado_curve`].
     pub salgado: f32,
+    /// Shadows, midtones and lights much darker, as in Don McCullin's *The Landscape*, 0..100 (0 = off); see [`zones::mccullin_curve`].
+    pub mccullin: f32,
+    /// Ansel Adams' print, 0..100 (0 = off): a gentle S as a curve ([`zones::adams_curve`]) and, on the finished picture, what he did with
+    /// dodging and burning all over the print: the shadows opened, large light areas held back, the sky burnt in from the top, the edges
+    /// burnt in and more local contrast (`effects::adams_delta`).
+    pub adams: f32,
     /// Lab Fade / Lab Glow, -100..100.
     pub fade: f32,
     pub glow: f32,
@@ -693,7 +701,7 @@ pub const DEFAULT_JPG_QUALITY: u8 = 90;
 impl Default for Settings {
     fn default() -> Self {
         Self { paper_soft: 0.0, detail_middle: false, crop: None, dust: None, hair: None, dodge: Vec::new(), zones: [0.0; 11], zone_feather: 70.0, paper_gamma: 1.15, grade: DEFAULT_GRADE, fixed_ends: false, gamma_grade: DEFAULT_GRADE, edge: 3.0, dodge_layers: true, psd: true, tiff: false, tiff_packing: TiffPacking::Zip, tiff_gray: false, dng: false, jpg: false, jpg_quality: DEFAULT_JPG_QUALITY, spots: Vec::new(), flip: true, rot: 0, gray: true, right: false, preset: "Standard".into(), exposure: 0.0, brightness: 0.0, contrast: 0.0, darks: 0.0,
-            tone: Some(DEFAULT_TONE.into()), lights: 0.0, whites: 0.0, blacks: 0.0, salgado: 0.0, fade: 0.0, glow: 0.0, soft_highs: 0.0, soft_lows: 0.0, white_clip: 0.0, black_clip: 0.0, black_level: DEFAULT_BLACK_LEVEL, film_base: None, format_ratio: None,
+            tone: Some(DEFAULT_TONE.into()), lights: 0.0, whites: 0.0, blacks: 0.0, salgado: 0.0, mccullin: 0.0, adams: 0.0, fade: 0.0, glow: 0.0, soft_highs: 0.0, soft_lows: 0.0, white_clip: 0.0, black_clip: 0.0, black_level: DEFAULT_BLACK_LEVEL, film_base: None, format_ratio: None,
             wb: "as_is".into(), auto_neutral: true, temp: 0.0, tint: 0.0, saturation: 0.0, look: None, border: None, presat: None, lens_on: true, lens: None, lens_ca: true, flat: None, keystone: false, mono: true,
             mids: [0.0; 3], highs: [0.0; 3], highs_range: 30.0, lows: [0.0; 3], lows_range: 30.0,
             local_contrast: 0.0, local_radius: 1.0, sharpen: 0.0, sharpen_radius: 1.0, sharpen_detail: 25.0, sharpen_masking: 0.0, haze: 0.0, texture: 0.0, clarity: 0.0, grain_spare: 0.0,
@@ -1810,6 +1818,12 @@ pub fn gamma_grade_of(s: &Settings) -> Option<f32> {
     (s.gray && paper_gamma_of(s).is_some()).then_some(s.gamma_grade)
 }
 
+/// The curves of the looks (Salgado, McCullin and Adams) as one lookup table. Each is a curve of its own; the window lets one look be on
+/// at a time, but from the command line more than one can be asked for, and then they follow one another.
+fn look_curve_of(s: &Settings) -> Option<Vec<f32>> {
+    compose_curves(compose_curves(zones::salgado_curve(s.salgado), zones::mccullin_curve(s.mccullin)), zones::adams_curve(s.adams))
+}
+
 /// The curve of negconvert's own that stands for the paper of Linear + Gamma: its gamma, then its grade around `middle` (see
 /// [`picture_middle`]).
 fn gamma_paper_curve(s: &Settings, middle: f32) -> Option<Vec<f32>> {
@@ -1869,7 +1883,7 @@ pub fn tone_curve(s: &Settings, n: usize, density_range: Option<f32>, middle: Op
     let c = lightcraft_film::tone::Curve::new(&params);
     // after the conversion: the paper gamma and grade, contrast beyond the engine's ±50 (a curve of our own), the zones, the lift of Zwartclip
     // above 0 and the black level, in the order the conversion does them
-    let after = compose_curves(compose_curves(compose_curves(gamma_paper_curve(s, middle.unwrap_or_else(zones::mid_grey)), contrast_curve(s.contrast - s.contrast.clamp(-50.0, 50.0))), zones::salgado_curve(s.salgado)), zone_curve(&s.zones, s.zone_feather));
+    let after = compose_curves(compose_curves(compose_curves(gamma_paper_curve(s, middle.unwrap_or_else(zones::mid_grey)), contrast_curve(s.contrast - s.contrast.clamp(-50.0, 50.0))), look_curve_of(s)), zone_curve(&s.zones, s.zone_feather));
     let lift = recovery::ShadowLift::new(shadow_knee(s.black_clip));
     let floor = s.black_level.clamp(0.0, 80.0) / 255.0;
     let finish = |y: f32| {
@@ -1948,6 +1962,63 @@ pub fn mask_overlays(cut: &Cutout, s: &Settings, ow: usize, oh: usize, st: usize
     }).collect()
 }
 
+/// A piece of the picture at full size (one pixel of the cut-out is one pixel of the piece), as the window's loupe shows it.
+pub struct Loupe {
+    pub w: usize,
+    pub h: usize,
+    pub px: Vec<[u16; 3]>,
+    pub gray: bool,
+    /// The middle of the piece in the cut-out, as it was used (the piece is moved to lie inside the picture).
+    pub at: (f32, f32),
+}
+
+/// What a loupe leaves out, because it depends on the picture as a whole and a piece of it cannot know: Dehaze (the airlight is that of the
+/// whole picture), the burning-in of the Adams look (it goes by the place in the picture) and burn & dodge (its masks are drawn on the picture).
+pub fn loupe_settings(s: &Settings) -> Settings { Settings { haze: 0.0, adams: 0.0, dodge: Vec::new(), ..s.clone() } }
+
+/// The pixels round a piece that its effects look at: three times the largest radius of the filters that are on (sharpening up to 5 pixels,
+/// texture, clarity and local contrast as a share of the long side), at least 24 and at most 480.
+fn loupe_margin(s: &Settings, long: usize) -> usize {
+    let long = long as f32;
+    let mut sigma = if s.sharpen > 0.0 { s.sharpen_radius.clamp(0.3, 5.0) } else { 0.0 };
+    if s.texture != 0.0 { sigma = sigma.max((0.0018 * long).max(0.6)); }
+    if s.clarity != 0.0 { sigma = sigma.max((0.012 * long).max(1.0)); }
+    if s.local_contrast != 0.0 { sigma = sigma.max((s.local_radius.clamp(0.1, 10.0) / 100.0 * long).max(2.0)); }
+    ((3.0 * sigma).ceil() as usize).clamp(24, 480)
+}
+
+/// A piece of `size` (width, height as the result shows it) of the converted picture at full size, round the cut-out position `at`:
+/// the filters of Light and tone and Detail (texture, clarity, local contrast, sharpening) on real pixels, which the reduced
+/// preview cannot show (it leaves sharpening out below 0.4 pixel). Only the piece and the margin its filters need is converted, so it is
+/// fast; what it leaves out is in [`loupe_settings`]. `middle` is the grade's middle of the whole picture (`Positive::grade_middle`).
+pub fn render_loupe(cut: &Cutout, s: &Settings, measured: &Measured, middle: Option<f32>, at: (f32, f32), size: (usize, usize)) -> Result<Loupe, String> {
+    let (cw, ch) = (cut.cw, cut.ch);
+    let odd = s.rot % 2 == 1;
+    let (wcw, wch) = if odd { (size.1, size.0) } else { size };
+    let (wcw, wch) = (wcw.clamp(1, cw), wch.clamp(1, ch));
+    let x0 = ((at.0 - wcw as f32 / 2.0).round().max(0.0) as usize).min(cw - wcw);
+    let y0 = ((at.1 - wch as f32 / 2.0).round().max(0.0) as usize).min(ch - wch);
+    let long = cw.max(ch);
+    let ls = loupe_settings(s);
+    let m = loupe_margin(&ls, long);
+    let (rx0, ry0) = (x0.saturating_sub(m), y0.saturating_sub(m));
+    let (rx1, ry1) = ((x0 + wcw + m).min(cw), (y0 + wch + m).min(ch));
+    let (rw, rh) = (rx1 - rx0, ry1 - ry0);
+    let mut buf: Vec<[f32; 3]> = Vec::with_capacity(rw * rh);
+    for y in ry0..ry1 { buf.extend_from_slice(&cut.buf[y * cw + rx0..y * cw + rx1]); }
+    let sub = Cutout { buf: Cow::Owned(buf), cw: rw, ch: rh, base: cut.base, framed: cut.framed, geom: None, note: String::new(), film_edge: (0.0, 0.0) };
+    let (pos, _) = render_round(&sub, &ls, None, measured, true, false, middle, Some(long))?;
+    // the piece inside the result (turned and mirrored as the settings say): the two corners of the window, found in it
+    let (ax, ay) = cutout_to_preview((x0 - rx0) as f32, (y0 - ry0) as f32, pos.w, pos.h, 1, rw, rh, s.rot, s.flip);
+    let (bx, by) = cutout_to_preview((x0 - rx0 + wcw) as f32, (y0 - ry0 + wch) as f32, pos.w, pos.h, 1, rw, rh, s.rot, s.flip);
+    let (px0, py0) = (ax.min(bx).round() as usize, ay.min(by).round() as usize);
+    let (w, h) = if odd { (wch, wcw) } else { (wcw, wch) };
+    if px0 + w > pos.w || py0 + h > pos.h { return Err(tr!("het vergrootglas ligt buiten het beeld", "the loupe lies outside the picture").into()); }
+    let mut px = Vec::with_capacity(w * h);
+    for y in py0..py0 + h { px.extend_from_slice(&pos.px[y * pos.w + px0..y * pos.w + px0 + w]); }
+    Ok(Loupe { w, h, px, gray: pos.gray, at: (x0 as f32 + wcw as f32 / 2.0, y0 as f32 + wch as f32 / 2.0) })
+}
+
 /// [`render`] with a measurement made earlier. With `quick` the film-tool's lookup tables replace the exact maths
 /// (several times faster, tiny differences: for previews, not for the PSD).
 pub fn render_with(cut: &Cutout, s: &Settings, long_edge: Option<usize>, measured: &Measured, quick: bool) -> Result<Positive, String> {
@@ -2019,12 +2090,13 @@ pub struct DodgeExport { pub base: Vec<[u16; 3]>, pub layers: Vec<(String, dodge
 
 /// [`render_with`], and with `want_layers` also what it takes to write burn and dodge as layers.
 pub fn render_full(cut: &Cutout, s: &Settings, long_edge: Option<usize>, measured: &Measured, quick: bool, want_layers: bool) -> Result<(Positive, Option<DodgeExport>), String> {
-    render_round(cut, s, long_edge, measured, quick, want_layers, None)
+    render_round(cut, s, long_edge, measured, quick, want_layers, None, None)
 }
 
 /// [`render_full`], with the grade of Linear + Gamma turned round `middle` instead of the middle of this cut-out: for a second
 /// picture that must match a first one wherever the two negatives are the same (the one without retouch, under the retouch layer).
-fn render_round(cut: &Cutout, s: &Settings, long_edge: Option<usize>, measured: &Measured, quick: bool, want_layers: bool, middle: Option<f32>) -> Result<(Positive, Option<DodgeExport>), String> {
+/// `long_ref`: the long side, in pixels of this result, of the whole picture it is a piece of (a loupe); None when it is the whole picture.
+fn render_round(cut: &Cutout, s: &Settings, long_edge: Option<usize>, measured: &Measured, quick: bool, want_layers: bool, middle: Option<f32>, long_ref: Option<usize>) -> Result<(Positive, Option<DodgeExport>), String> {
     let t0 = std::time::Instant::now();
     let (buf, cw, ch) = (&cut.buf[..], cut.cw, cut.ch);
     let p = Preset::parse(&s.preset).ok_or_else(|| trf!("onbekende preset '{}'", "unknown preset '{}'", s.preset))?;
@@ -2069,7 +2141,7 @@ fn render_round(cut: &Cutout, s: &Settings, long_edge: Option<usize>, measured: 
     // the zones made lighter or darker: part of the global corrections
     // the gamma and grade of the paper (Linear + Gamma), contrast beyond the engine's ±50, then the zones moved: one lookup table on
     // the converted lightness
-    let zone_lut = compose_curves(compose_curves(compose_curves(gamma_paper_curve(s, grade_middle.unwrap_or_else(zones::mid_grey)), contrast_curve(s.contrast - s.contrast.clamp(-50.0, 50.0))), zones::salgado_curve(s.salgado)), zone_curve(&s.zones, s.zone_feather));
+    let zone_lut = compose_curves(compose_curves(compose_curves(gamma_paper_curve(s, grade_middle.unwrap_or_else(zones::mid_grey)), contrast_curve(s.contrast - s.contrast.clamp(-50.0, 50.0))), look_curve_of(s)), zone_curve(&s.zones, s.zone_feather));
     let st = long_edge.map(|l| cw.max(ch).div_ceil(l.max(1)).max(1)).unwrap_or(1);
     let (sw, sh) = (cw / st, ch / st);
     let (ow, oh) = if s.rot % 2 == 1 { (sh, sw) } else { (sw, sh) };
@@ -2129,6 +2201,7 @@ fn render_round(cut: &Cutout, s: &Settings, long_edge: Option<usize>, measured: 
             });
         }
     });
+    let t_converted = t0.elapsed();
     // haze, texture and clarity, then local contrast and sharpening: on the finished picture, before burn and dodge (so the layers of a layered file are made
     // from the same picture). A selection that gets its light before the tone curve is converted once more below: it gets them too,
     // and for that the picture as it was is kept.
@@ -2137,8 +2210,11 @@ fn render_round(cut: &Cutout, s: &Settings, long_edge: Option<usize>, measured: 
     // the black film edge the cut-out holds is no picture: the effects' planes must not measure it (in pixels of this result)
     let fe = cut.film_edge_for(s.rot);
     let edge = ((ow as f32 * fe.0) as usize, (oh as f32 * fe.1) as usize);
-    if detail_on { effects::apply(&mut out, ow, oh, gray, edge, s); detail::apply(&mut out, ow, oh, st, gray, s); }
+    let long = long_ref.unwrap_or(ow.max(oh));
+    if detail_on { effects::apply_long(&mut out, ow, oh, gray, edge, s, long); detail::apply_long(&mut out, ow, oh, st, gray, s, long); }
+    let t_effects = t0.elapsed();
     // burn and dodge comes last, on the finished picture: after every global correction
+    let (mut t_layers, mut t_dodged) = (t_effects, t_effects);
     let mut export = None;
     let mut clip_plain = Vec::new();
     {
@@ -2171,13 +2247,14 @@ fn render_round(cut: &Cutout, s: &Settings, long_edge: Option<usize>, measured: 
                     // nothing was converted outside the selection: the picture itself is taken there, so the filters have real
                     // surroundings at the selection's edge
                     for (i, p) in alt.iter_mut().enumerate() { if !wanted(i % ow, i / ow) { *p = plain[i]; } }
-                    effects::apply(&mut alt, ow, oh, gray, edge, s);
-                    detail::apply(&mut alt, ow, oh, st, gray, s);
+                    effects::apply_long(&mut alt, ow, oh, gray, edge, s, long);
+                    detail::apply_long(&mut alt, ow, oh, st, gray, s, long);
                 }
                 alt
             });
             Some(dodge::Layer { mask, invert: r.invert, ev: if alt.is_some() && r.before_curve { 0.0 } else { r.ev }, contrast: r.contrast, zones: zone_curve(&r.zones, r.zone_feather), alt })
         }).collect();
+        t_layers = t0.elapsed();
         if !layers.is_empty() {
             let (rot, flip) = (s.rot % 4, s.flip);
             let base = want_layers.then(|| out.clone());
@@ -2185,6 +2262,7 @@ fn render_round(cut: &Cutout, s: &Settings, long_edge: Option<usize>, measured: 
             let marked = (!conv_clip.is_empty()).then(|| out.clone());
             let stages = dodge::apply(&mut out, ow, oh, &layers, &|ox, oy| result_to_cut_uv(ox, oy, ow, sw, sh, st, rot, flip, cw, ch), want_layers);
             if let Some(before) = marked.as_deref() { clip_plain = conv_clip.clone(); rework_clip_marks(&mut conv_clip, before, &out); }
+            t_dodged = t0.elapsed();
             if let Some(base) = base {
                 let layers: Vec<(String, dodge::Stage)> = names.into_iter().zip(stages).filter_map(|(n, s)| s.map(|s| (n, s))).collect();
                 if !layers.is_empty() { export = Some(DodgeExport { base, layers }); }
@@ -2198,7 +2276,7 @@ fn render_round(cut: &Cutout, s: &Settings, long_edge: Option<usize>, measured: 
         lift_black(&mut e.base, s.black_level);
         for (_, st) in e.layers.iter_mut() { lift_black(&mut st.pixels, s.black_level); }
     }
-    if std::env::var("NEGTIME").is_ok() { eprintln!("render: meten {:.0} ms, totaal {:.0} ms", t_measured.as_secs_f32() * 1000.0, t0.elapsed().as_secs_f32() * 1000.0); }
+    if std::env::var("NEGTIME").is_ok() { eprintln!("render {ow}x{oh}: meten {:.0} ms, omzetten tot {:.0} ms, effecten tot {:.0} ms, selecties+maskers tot {:.0} ms, burn & dodge tot {:.0} ms, totaal {:.0} ms", t_measured.as_secs_f32() * 1000.0, t_converted.as_secs_f32() * 1000.0, t_effects.as_secs_f32() * 1000.0, t_layers.as_secs_f32() * 1000.0, t_dodged.as_secs_f32() * 1000.0, t0.elapsed().as_secs_f32() * 1000.0); }
     Ok((Positive { w: ow, h: oh, px: out, gray, step: st, clip: conv_clip, clip_plain, grade_middle }, export))
 }
 
@@ -2291,6 +2369,19 @@ pub fn write_tiff(p: &Positive, path: &Path, packing: TiffPacking, as_gray: bool
     use lightcraft_codecs::{EncodeImage, EncodeMeta, Samples, TiffCompression, encode_tiff};
     // a grey picture is one channel only when asked for; else the same value three times (RGB)
     let one = p.gray && as_gray;
+    // ZIP (the usual one) is made with the strips compressed on all cores; the library writes them one after the other. A picture too big
+    // for a classic TIFF, and the other two kinds of packing, go the library's way.
+    if packing == TiffPacking::Zip {
+        let row = |y: usize, out: &mut Vec<u16>| {
+            let r = &p.px[y * p.w..(y + 1) * p.w];
+            if one { out.extend(r.iter().map(|c| c[0])); } else if p.gray { for c in r { out.extend_from_slice(&[c[0]; 3]); } } else { for c in r { out.extend_from_slice(c); } }
+        };
+        if p.px.len() >= p.w * p.h {
+            let profile = icc::srgb(one);
+            let flat = tiffpar::Flat { w: p.w, h: p.h, channels: if one { 1 } else { 3 }, row: &row, icc: &profile };
+            if tiffpar::write_zip(path, &flat, tiffpar::STRIP_BYTES).map_err(|e| trf!("TIFF maken mislukt: {e}", "making the TIFF failed: {e}"))? { return Ok(()); }
+        }
+    }
     let samples: Vec<u16> = if one { p.px.iter().map(|c| c[0]).collect() } else if p.gray { p.px.iter().flat_map(|c| [c[0]; 3]).collect() } else { p.px.iter().flat_map(|c| *c).collect() };
     let img = EncodeImage::new(p.w as u32, p.h as u32, if one { 1 } else { 3 }, Samples::U16(&samples));
     let compression = match packing { TiffPacking::Zip => TiffCompression::Deflate, TiffPacking::Lzw => TiffCompression::Lzw, TiffPacking::Geen => TiffCompression::None };
@@ -2392,11 +2483,18 @@ pub fn convert_file_version(input: &Path, out_dir: Option<&Path>, s: &Settings, 
     if wanted.is_empty() { return Err(tr!("niets om te schrijven: zet PSD, TIFF, DNG en/of JPG aan", "nothing to write: tick PSD, TIFF, DNG and/or JPG").into()); }
     if !force { if let Some(e) = wanted.iter().find(|p| p.exists()) { return Err(trf!("{} bestaat al (gebruik --force om te overschrijven)", "{} already exists (use --force to overwrite)", e.display())); } }
     let want_layers = s.psd && s.dodge_layers;
+    // NEGTIME=1: how long each part of a conversion takes, on stderr
+    let (timing, t0) = (std::env::var_os("NEGTIME").is_some(), std::time::Instant::now());
+    let lap = |what: &str| if timing { eprintln!("omzetting {what}: tot {:.0} ms", t0.elapsed().as_secs_f32() * 1000.0); };
     let scan = load_with(input, s)?;
+    lap("scan gelezen");
     let cut = cutout(&scan, s)?;
+    lap("uitsnede");
     let note = cut.note.clone();
     let measured = measure_cut(&cut, s)?;
+    lap("gemeten");
     let (pos, export) = render_full(&cut, s, None, &measured, false, want_layers)?;
+    lap("gerenderd");
     // the retouch as a layer: the same picture without retouch (measured the same way), and where the two differ
     let mut retouch = None;
     let mut unretouched: Option<Vec<[u16; 3]>> = None;
@@ -2404,7 +2502,7 @@ pub fn convert_file_version(input: &Path, out_dir: Option<&Path>, s: &Settings, 
         let clean = Settings { dust: None, hair: None, spots: Vec::new(), dodge: Vec::new(), ..s.clone() };
         let clean_cut = cutout(&scan, &clean)?;
         if (clean_cut.cw, clean_cut.ch) == (cut.cw, cut.ch) {
-            let (a, _) = render_round(&clean_cut, &clean, None, &measured, false, false, pos.grade_middle)?;
+            let (a, _) = render_round(&clean_cut, &clean, None, &measured, false, false, pos.grade_middle, None)?;
             let b: &[[u16; 3]] = export.as_ref().map(|e| &e.base[..]).unwrap_or(&pos.px[..]);
             retouch = retouch_layer(&a.px, b, pos.w, pos.h, if effects::is_on(s) || detail::is_on(s) { RETOUCH_TOLERANCE } else { 0 });
             if retouch.is_some() { unretouched = Some(a.px); }
@@ -2421,10 +2519,14 @@ pub fn convert_file_version(input: &Path, out_dir: Option<&Path>, s: &Settings, 
     } else {
         write_psd(&pos, &versioned(&psd_path(input, out_dir), version))?;
     }
+    lap("lagen klaar");
     if s.tiff { write_tiff(&pos, &versioned(&tiff_path(input, out_dir), version), s.tiff_packing, s.tiff_gray)?; }
+    lap("TIFF geschreven");
     if s.dng { write_dng(&pos, &scan.meta, &versioned(&dng_path(input, out_dir), version))?; }
     if s.jpg { write_jpg(&pos, &versioned(&jpg_path(input, out_dir), version), s.jpg_quality)?; }
+    lap("DNG/JPG geschreven");
     let _ = write_result_thumb(input, &pos);
+    lap("voorbeeldje geschreven");
     let mut layer_note = String::new();
     if layered {
         let mut parts = Vec::new();
@@ -2766,6 +2868,68 @@ mod tiff_tests {
         // far off is not this format (the user set another one, or two frames were taken for one); and what does not fit is left alone
         assert!(fit_ratio(frame(4500.0, 3000.0, 8000, 3000), 1.5, open, false, &|_| 0.0).is_none());
         assert!(fit_ratio(frame(4500.0, 3000.0, 7500, 4400), 1.5, (3000.0, 6000.0, 1000.0, 4000.0), false, &|_| 0.0).is_none());
+    }
+
+    /// The loupe is a piece of the picture as the full-size render makes it: the same pixels, for every turn and mirror, with the filters
+    /// that look only a few pixels round (sharpening) and, near enough, with the ones that look further (texture, clarity, local contrast).
+    #[test]
+    fn a_loupe_is_a_piece_of_the_full_size_picture() {
+        let base = [0.60f32, 0.35, 0.15];
+        let (w, h) = (360usize, 240usize);
+        let mut scan = film_scan(w, h, base, 1.0);
+        // a busy picture: detail of several sizes on top of the tones
+        for (i, p) in scan.data.iter_mut().enumerate() {
+            let (x, y) = ((i % w) as f32, (i / w) as f32);
+            let k = 1.0 + 0.10 * (x * 0.9).sin() * (y * 0.7).cos() + 0.05 * (x * 0.21 + y * 0.13).sin();
+            *p = p.map(|v| v * k);
+        }
+        let cut = Cutout { buf: Cow::Owned(scan.data), cw: w, ch: h, base: None, framed: false, geom: None, note: String::new(), film_edge: (0.0, 0.0) };
+        for (rot, flip) in [(0usize, false), (1, false), (2, true), (3, false)] {
+            let plain = Settings { flip, rot, lens_on: false, lens_ca: false, border: Some(0.0), tone: None, gray: true, ..Settings::default() };
+            let measured = measure_cut(&cut, &plain).expect("measured");
+            let size = (96usize, 64usize);
+            let at = (200.0f32, 120.0f32);
+            let check = |label: &str, s: &Settings, tolerance: f32| {
+                let full = render_with(&cut, &loupe_settings(s), None, &measured, true).expect("the whole picture");
+                let piece = render_loupe(&cut, s, &measured, None, at, size).expect("the loupe");
+                assert_eq!((full.w, full.h), if rot % 2 == 1 { (h, w) } else { (w, h) });
+                assert_eq!((piece.w, piece.h), size, "{label}: size of the piece, rot {rot}");
+                // where the piece lies in the whole result: from the cut-out position of its corners
+                let (ax, ay) = cutout_to_preview(at.0 - if rot % 2 == 1 { 32.0 } else { 48.0 }, at.1 - if rot % 2 == 1 { 48.0 } else { 32.0 }, full.w, full.h, 1, w, h, rot, flip);
+                let (bx, by) = cutout_to_preview(at.0 + if rot % 2 == 1 { 32.0 } else { 48.0 }, at.1 + if rot % 2 == 1 { 48.0 } else { 32.0 }, full.w, full.h, 1, w, h, rot, flip);
+                let (x0, y0) = (ax.min(bx).round() as usize, ay.min(by).round() as usize);
+                let mut worst = 0f32;
+                let mut sum = 0f32;
+                for y in 0..piece.h { for x in 0..piece.w {
+                    let (a, b) = (piece.px[y * piece.w + x][1] as f32, full.px[(y0 + y) * full.w + x0 + x][1] as f32);
+                    worst = worst.max((a - b).abs() / 65535.0);
+                    sum += (a - b).abs() / 65535.0;
+                } }
+                let mean = sum / (piece.w * piece.h) as f32;
+                assert!(worst <= tolerance, "{label}, rot {rot} flip {flip}: the worst pixel is {worst} off (mean {mean})");
+            };
+            // sharpening looks a few pixels round only: the piece has to be what the whole picture gives, to the last bit of the 16
+            // (and the filters do something on this picture, or the comparison would show nothing)
+            let (still, sharp, busy) = (render_with(&cut, &plain, None, &measured, true).unwrap(), render_with(&cut, &Settings { sharpen: 150.0, sharpen_radius: 1.4, ..plain.clone() }, None, &measured, true).unwrap(), render_with(&cut, &Settings { texture: 60.0, clarity: 50.0, local_contrast: 60.0, ..plain.clone() }, None, &measured, true).unwrap());
+            let moved = |a: &Positive, b: &Positive| a.px.iter().zip(&b.px).map(|(p, q)| (p[1] as f32 - q[1] as f32).abs()).fold(0f32, f32::max) / 65535.0;
+            assert!(moved(&still, &sharp) > 0.02 && moved(&still, &busy) > 0.02, "sharpening moves {}, the others {}", moved(&still, &sharp), moved(&still, &busy));
+            check("sharpening", &Settings { sharpen: 150.0, sharpen_radius: 1.4, ..plain.clone() }, 1.5 / 65535.0);
+            check("nothing", &plain, 1.5 / 65535.0);
+            // the filters that look further have their margin: close, not the same (the whole picture sees more than the margin)
+            check("texture and clarity", &Settings { texture: 60.0, clarity: 50.0, ..plain.clone() }, 0.03);
+            check("local contrast", &Settings { local_contrast: 60.0, local_radius: 1.0, ..plain.clone() }, 0.03);
+        }
+        // what a loupe leaves out is left out of the whole picture it is compared with, and the rest of the settings stay
+        let s = Settings { haze: 30.0, adams: 40.0, sharpen: 50.0, dodge: vec![Region::default()], ..Settings::default() };
+        let l = loupe_settings(&s);
+        assert!(l.haze == 0.0 && l.adams == 0.0 && l.dodge.is_empty() && l.sharpen == 50.0);
+        // a loupe bigger than the picture is the picture, and one at the edge is moved inside it
+        let plain = Settings { lens_on: false, lens_ca: false, border: Some(0.0), tone: None, gray: true, ..Settings::default() };
+        let measured = measure_cut(&cut, &plain).expect("measured");
+        let big = render_loupe(&cut, &plain, &measured, None, (5.0, 5.0), (1000, 1000)).expect("whole");
+        assert_eq!((big.w, big.h), (w, h));
+        let corner = render_loupe(&cut, &plain, &measured, None, (0.0, 0.0), (64, 48)).expect("corner");
+        assert_eq!((corner.w, corner.h, corner.at), (64, 48, (32.0, 24.0)));
     }
 
     #[test]
@@ -3280,8 +3444,8 @@ mod paper_render_tests {
         assert!(soft[3 * w / 4] < two[3 * w / 4] && two[3 * w / 4] < hard[3 * w / 4], "highlights");
 
         // every other slider still does something
-        let changes: [(&str, fn(&mut Settings)); 13] = [
-            ("salgado", |s| s.salgado = 100.0),
+        let changes: [(&str, fn(&mut Settings)); 15] = [
+            ("salgado", |s| s.salgado = 100.0), ("mccullin", |s| s.mccullin = 100.0), ("adams", |s| s.adams = 100.0),
             ("exposure", |s| s.exposure = 0.5), ("brightness", |s| s.brightness = 15.0), ("contrast", |s| s.contrast = 30.0), ("darks", |s| s.darks = 25.0),
             ("lights", |s| s.lights = 25.0), ("whites", |s| s.whites = 25.0), ("blacks", |s| s.blacks = 25.0), ("fade", |s| s.fade = 50.0),
             ("white clip below 0", |s| s.white_clip = -4.0), ("black clip below 0", |s| s.black_clip = -4.0), ("black level", |s| s.black_level = 20.0),
@@ -3368,7 +3532,7 @@ mod gamma_grade_tests {
         let (retouched, _) = render_full(&with, &s, None, &measured, false, false).expect("rendered");
         let own = render_full(&without, &s, None, &measured, false, false).expect("rendered").0;
         assert!((own.grade_middle.unwrap() - retouched.grade_middle.unwrap()).abs() > 0.01, "the block moves the middle");
-        let (matched, _) = render_round(&without, &s, None, &measured, false, false, retouched.grade_middle).expect("rendered");
+        let (matched, _) = render_round(&without, &s, None, &measured, false, false, retouched.grade_middle, None).expect("rendered");
         assert!((0..w * h).filter(|i| !block(*i)).all(|i| matched.px[i] == retouched.px[i]), "only the repair differs");
         assert!((0..w * h).filter(|i| !block(*i)).any(|i| own.px[i] != retouched.px[i]));
     }

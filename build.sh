@@ -40,7 +40,7 @@ fi
 [ -f "$LC/Cargo.toml" ] || { echo "$LC is not a LightCraft workspace (no Cargo.toml)" >&2; exit 1; }
 
 APPS="$LC/apps"
-SOURCES="lib.rs digitaal.rs contactvel.rs contactvel-letter.ttf lang.rs flatfield.rs mono.rs scancheck.rs framecheck.rs fieldfit.rs icc.rs paper.rs dust.rs dustclass.rs dustmodel.json sky.rs dodge.rs zones.rs lens.rs copy.rs detail.rs effects.rs recovery.rs main.rs"
+SOURCES="lib.rs digitaal.rs contactvel.rs contactvel-letter.ttf lang.rs flatfield.rs mono.rs scancheck.rs focus.rs framecheck.rs fieldfit.rs icc.rs paper.rs dust.rs dustclass.rs dustmodel.json sky.rs dodge.rs zones.rs lens.rs copy.rs detail.rs effects.rs recovery.rs tiffpar.rs main.rs"
 mkdir -p "$APPS/negconvert/src" "$APPS/negconvert/examples" "$APPS/negconvert/testdata" "$APPS/negconvert-gui/src" "$APPS/negconvert-gui/help"
 for f in $SOURCES; do cp "$HERE/$f" "$APPS/negconvert/src/$f"; done
 cp "$HERE/Cargo.toml" "$APPS/negconvert/Cargo.toml"

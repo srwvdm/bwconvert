@@ -323,14 +323,27 @@ fn lay(sel: &mut [f32], (mw, mh): (usize, usize), p: &Paint, sc: f32, to_cut: &d
     let (bx1, by1) = (((x1 + rm + 1.0).ceil().min(mw as f32) as usize), ((y1 + rm + 1.0).ceil().min(mh as f32) as usize));
     if bx1 <= bx0 || by1 <= by0 { return; }
     let (bw, bh) = (bx1 - bx0, by1 - by0);
-    let mut stroke = StrokeAccum::new((bw, bh), rm, p.hardness, p.opacity);
-    for q in &pts { stroke.push((q.0 - bx0 as f32, q.1 - by0 as f32)); }
-    for y in 0..bh { for x in 0..bw {
-        let a = stroke.alpha(y * bw + x);
-        if a <= 0.0 { continue; }
-        let m = &mut sel[(by0 + y) * mw + bx0 + x];
-        *m = if p.add { *m + (1.0 - *m) * a } else { *m * (1.0 - a) };
-    } }
+    // A cell of the stroke depends on the path and on that cell alone, so the area is cut into bands of rows and every band gets the
+    // whole path on a grid of its own (a stroke of a thousand points over a big brush is a million cell visits per point, and took more
+    // than a second on one core). A band reaches only its own rows; what comes out is, cell for cell, what one grid for all of it gives.
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    let band = bh.div_ceil(threads).max(1);
+    std::thread::scope(|sc| {
+        for (i, rows) in sel[by0 * mw..by1 * mw].chunks_mut(band * mw).enumerate() {
+            let (pts, y_from) = (&pts, i * band);
+            sc.spawn(move || {
+                let n = rows.len() / mw;
+                let mut stroke = StrokeAccum::new((bw, n), rm, p.hardness, p.opacity);
+                for q in pts { stroke.push((q.0 - bx0 as f32, q.1 - by0 as f32 - y_from as f32)); }
+                for y in 0..n { for x in 0..bw {
+                    let a = stroke.alpha(y * bw + x);
+                    if a <= 0.0 { continue; }
+                    let m = &mut rows[y * mw + bx0 + x];
+                    *m = if p.add { *m + (1.0 - *m) * a } else { *m * (1.0 - a) };
+                } }
+            });
+        }
+    });
 }
 
 /// Builds the soft selection of a region: what the adding lines enclose, minus what the cutting lines enclose, smoothed
@@ -395,6 +408,16 @@ pub struct Stage { pub x0: usize, pub y0: usize, pub w: usize, pub h: usize, pub
 /// the brightness. With `want_stages` it also returns, per selection, the layer that reproduces its effect (None where a
 /// selection covers nothing of the picture).
 pub fn apply(out: &mut [[u16; 3]], ow: usize, oh: usize, layers: &[Layer], uv: &(dyn Fn(usize, usize) -> (f32, f32) + Sync), want_stages: bool) -> Vec<Option<Stage>> {
+    apply_with(out, ow, oh, layers, uv, want_stages, GREY_TABLE_FROM)
+}
+
+/// From this many pixels on, what a selection makes of a grey pixel is worked out once per tone (65 536 of them) and looked up, and not
+/// for every pixel: a conversion to black and white is grey everywhere, and for a pixel the work is six powers (the sRGB curve in and out,
+/// for every channel). The table holds exactly what the general way gives, so the picture is the same pixel for pixel.
+const GREY_TABLE_FROM: usize = 1 << 18;
+
+/// [`apply`], with the size from which the table for grey pixels is used as a parameter (so that a test can have it both ways).
+fn apply_with(out: &mut [[u16; 3]], ow: usize, oh: usize, layers: &[Layer], uv: &(dyn Fn(usize, usize) -> (f32, f32) + Sync), want_stages: bool, table_from: usize) -> Vec<Option<Stage>> {
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
     let rows = oh.div_ceil(threads).max(1);
     let mut stages = Vec::new();
@@ -457,13 +480,32 @@ pub fn apply(out: &mut [[u16; 3]], ow: usize, oh: usize, layers: &[Layer], uv: &
                 stages.push(Some(Stage { x0, y0, w, h, pixels, mask }));
             }
         }
+        // what the selection makes of a grey pixel of each of the 65 536 tones (all three channels come out the same)
+        let grey: Option<Vec<f32>> = (ow * oh >= table_from).then(|| {
+            let mut table = vec![0f32; 65536];
+            let per = table.len().div_ceil(threads);
+            std::thread::scope(|sc| {
+                for (ci, part) in table.chunks_mut(per).enumerate() {
+                    let adjust = &adjust;
+                    sc.spawn(move || for (i, t) in part.iter_mut().enumerate() { let v = (ci * per + i) as u16; *t = adjust([v, v, v])[0]; });
+                }
+            });
+            table
+        });
         std::thread::scope(|sc| {
             for (ci, chunk) in out.chunks_mut(rows * ow).enumerate() {
-                let (alpha, adjust, alt) = (&alpha, &adjust, l.alt.as_deref());
+                let (alpha, adjust, alt, grey) = (&alpha, &adjust, l.alt.as_deref(), grey.as_deref());
                 sc.spawn(move || for (i, px) in chunk.iter_mut().enumerate() {
                     let a = alpha[ci * rows * ow + i];
                     if a <= 0.003 { continue; }
-                    let new = adjust(alt.map_or(*px, |p| p[ci * rows * ow + i]));
+                    let from = alt.map_or(*px, |p| p[ci * rows * ow + i]);
+                    if let Some(table) = grey && px[0] == px[1] && px[1] == px[2] && from[0] == from[1] && from[1] == from[2] {
+                        let (v, n) = (px[0] as f32 / 65535.0, table[from[0] as usize]);
+                        let q = quantize(v + a * (n - v));
+                        *px = [q, q, q];
+                        continue;
+                    }
+                    let new = adjust(from);
                     for (c, n) in px.iter_mut().zip(new) {
                         let v = *c as f32 / 65535.0;
                         *c = quantize(v + a * (n - v));
@@ -480,6 +522,64 @@ mod tests {
     use super::*;
 
     fn identity(x: f32, y: f32) -> (f32, f32) { (x, y) }
+
+    /// What `lay` made before it was cut into bands: one grid for the whole stroke.
+    fn lay_on_one_grid(sel: &mut [f32], (mw, mh): (usize, usize), p: &Paint, sc: f32) {
+        let rm = (p.r * sc).max(1.0);
+        let pts: Vec<(f32, f32)> = p.pts.iter().map(|q| (q[0] * sc, q[1] * sc)).collect();
+        let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+        for q in &pts { x0 = x0.min(q.0); y0 = y0.min(q.1); x1 = x1.max(q.0); y1 = y1.max(q.1); }
+        let (bx0, by0) = ((x0 - rm - 1.0).floor().max(0.0) as usize, (y0 - rm - 1.0).floor().max(0.0) as usize);
+        let (bx1, by1) = (((x1 + rm + 1.0).ceil().min(mw as f32) as usize), ((y1 + rm + 1.0).ceil().min(mh as f32) as usize));
+        let (bw, bh) = (bx1 - bx0, by1 - by0);
+        let mut stroke = StrokeAccum::new((bw, bh), rm, p.hardness, p.opacity);
+        for q in &pts { stroke.push((q.0 - bx0 as f32, q.1 - by0 as f32)); }
+        for y in 0..bh { for x in 0..bw {
+            let a = stroke.alpha(y * bw + x);
+            if a <= 0.0 { continue; }
+            let m = &mut sel[(by0 + y) * mw + bx0 + x];
+            *m = if p.add { *m + (1.0 - *m) * a } else { *m * (1.0 - a) };
+        } }
+    }
+
+    #[test]
+    fn a_stroke_laid_in_bands_is_the_stroke_laid_on_one_grid() {
+        let (mw, mh) = (300usize, 200usize);
+        // a path that doubles back over itself (a next pass over the cells), partly outside the grid, soft and not fully opaque, then a
+        // stroke that takes away
+        let wander: Vec<[f32; 2]> = (0..120).map(|i| { let t = i as f32 * 0.21; [150.0 + 160.0 * t.sin() * (1.0 + 0.003 * i as f32), 100.0 + 90.0 * (t * 1.7).cos()] }).collect();
+        let strokes = [Paint { add: true, r: 38.0, pts: wander.clone(), at: 0, opacity: 0.45, hardness: 0.4 }, Paint { add: false, r: 21.0, pts: wander.iter().rev().step_by(3).copied().collect(), at: 0, opacity: 0.8, hardness: 0.9 }];
+        let (mut banded, mut whole) = (vec![0.0f32; mw * mh], vec![0.0f32; mw * mh]);
+        for p in &strokes {
+            lay(&mut banded, (mw, mh), p, 1.0, &identity);
+            lay_on_one_grid(&mut whole, (mw, mh), p, 1.0);
+        }
+        assert!(banded.iter().any(|v| *v > 0.5), "the stroke made something");
+        assert!(banded == whole, "{} cells differ", banded.iter().zip(&whole).filter(|(a, b)| a != b).count());
+    }
+
+    #[test]
+    fn the_table_for_grey_pixels_gives_the_same_picture_as_working_every_pixel_out() {
+        // a grey picture with every tone in it, and a few pixels that are not grey (the general way takes those)
+        let (ow, oh) = (640usize, 420usize);
+        let mut picture: Vec<[u16; 3]> = (0..ow * oh).map(|i| { let v = ((i * 40503 + (i / ow) * 977) % 65536) as u16; [v, v, v] }).collect();
+        for i in (0..picture.len()).step_by(1013) { picture[i] = [picture[i][0], picture[i][0] / 2, 65535 - picture[i][0]]; }
+        let mut mask = Mask::empty(64, 42);
+        for (i, a) in mask.a.iter_mut().enumerate() { *a = ((i % 64) as f32 / 63.0).powi(2); }
+        let mask = Arc::new(mask);
+        let mut zones = [0.0f32; 11];
+        (zones[2], zones[5], zones[9]) = (0.4, -0.3, 0.2);
+        let alt: Vec<[u16; 3]> = picture.iter().map(|p| p.map(|v| v / 2 + 3000)).collect();
+        for (ev, contrast, with_alt) in [(-0.5f32, 11.0f32, false), (0.7, 0.0, false), (-0.2, -20.0, true)] {
+            let layer = Layer { mask: mask.clone(), invert: false, ev, contrast, zones: crate::zones::zone_curve(&zones, 60.0), alt: with_alt.then(|| alt.clone()) };
+            let uv = |x: usize, y: usize| ((x as f32 + 0.5) / ow as f32, (y as f32 + 0.5) / oh as f32);
+            let (mut table, mut each) = (picture.clone(), picture.clone());
+            apply_with(&mut table, ow, oh, std::slice::from_ref(&layer), &uv, false, 0);
+            apply_with(&mut each, ow, oh, std::slice::from_ref(&layer), &uv, false, usize::MAX);
+            assert!(table == each, "ev {ev}, contrast {contrast}, alt {with_alt}: {} pixels differ", table.iter().zip(&each).filter(|(a, b)| a != b).count());
+            assert!(table != picture, "the selection did something");
+        }
+    }
 
     fn circle(cx: f32, cy: f32, r: f32, from: f32, to: f32) -> Vec<[f32; 2]> {
         (0..=200).map(|i| { let a = from + (to - from) * i as f32 / 200.0; [cx + r * a.cos(), cy + r * a.sin()] }).collect()

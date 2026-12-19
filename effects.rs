@@ -13,6 +13,12 @@
 //!   added back as a gain: strong edges get almost no boost, so almost no halo.
 //! * **Texture**: the same at a fine scale (a Gaussian of 0.18 % of the long edge), with the strong edges tamed.
 //!
+//! * **Adams** (`adams_delta`, not in LightCraft): the dodging and burning Ansel Adams did on nearly every print, done by the picture's own
+//!   tones: the shadows are opened (dodged), large light areas held back (burnt), the sky burnt in from the top, the edges burnt in and the
+//!   detail round every area given more contrast. The areas are an edge-aware smoothing of the log luminance (4 % of the long edge, the
+//!   fast guided filter that LightCraft uses for its Highlights/Shadows base), so the shifts follow the shapes in the picture and do not
+//!   glow along an edge. His gentle S-curve is the other half of the look (`zones::adams_curve`).
+//!
 //! **Korrel sparen** (`grain_spare`, not in LightCraft): film grain is fine detail like any other, so Texture and Clarity raise it
 //! with the rest. This takes part of their effect away where a pixel's detail is no bigger than the grain of its tone (measured on
 //! the picture itself: the spread of the fine detail per tone, which is a lot in the shadows and little in a clear sky, so no fixed
@@ -25,7 +31,7 @@
 use crate::Settings;
 use lightcraft_film::color::{srgb_decode, srgb_encode};
 use lightcraft_pipeline::finish::gamut_map;
-use lightcraft_pipeline::local::{CLARITY_EPS, airlight, dark_of, guided_fast};
+use lightcraft_pipeline::local::{BASE_EPS, CLARITY_EPS, airlight, dark_of, guided_fast};
 use lightcraft_raster::{Plane, blur::gaussian};
 
 /// Middle grey in linear light: the zero of the log luminance (`lightcraft_pipeline::tone::GREY`).
@@ -37,7 +43,7 @@ const LUMA_FLOOR: f32 = 1.0 / 4096.0;
 const LUMA: [f32; 3] = [0.2126, 0.7152, 0.0722];
 
 /// Whether the settings ask for any of the three (a picture without is left exactly as it is).
-pub fn is_on(s: &Settings) -> bool { s.haze != 0.0 || s.texture != 0.0 || s.clarity != 0.0 }
+pub fn is_on(s: &Settings) -> bool { s.haze != 0.0 || s.texture != 0.0 || s.clarity != 0.0 || s.adams >= 0.5 }
 
 /// Runs `f(row_index, row)` over the rows of a `w`-wide buffer, spread over the threads.
 fn par_rows<T: Send>(data: &mut [T], w: usize, f: impl Fn(usize, &mut [T]) + Sync) {
@@ -154,6 +160,29 @@ fn grain_at(table: &[f32; TONE_BINS], v: f32) -> f32 {
     let b = (a + 1).min(TONE_BINS - 1);
     table[a] * (1.0 - f) + table[b] * f
 }
+/// How far the tones of the Adams look reach, in stops (a stop is a doubling of the light), at full strength.
+const ADAMS_OPEN: f32 = 0.6;
+const ADAMS_HOLD: f32 = 0.5;
+const ADAMS_SKY: f32 = 0.8;
+const ADAMS_EDGE: f32 = 0.35;
+const ADAMS_LOCAL: f32 = 0.25;
+
+/// What Ansel Adams' darkroom work does to one pixel, in stops: `k` is the strength (0..1), `l` the pixel's log luminance and `base`
+/// that of the area round it (an edge-aware smoothing, see the module), `(u, v)` its place in the picture (0..1 from the top left).
+/// The shifts are of the area, not of the pixel, so the detail in them stays: the shadows are dodged (an area darker than about zone
+/// III opens up to 0.6 stop, full at zone I), the lights burnt (an area from zone VI upward is held back, up to half a stop), the sky
+/// burnt in (where it is light and in the top half, up to 0.8 stop at the very top), the corners burnt in (0.35 stop) and the detail
+/// round the area gets a gain (0.25, strongest in the mid-tones).
+fn adams_delta(k: f32, l: f32, base: f32, u: f32, v: f32) -> f32 {
+    let open = ADAMS_OPEN * smooth(-2.0, -5.0, base);
+    let hold = -ADAMS_HOLD * smooth(0.0, 2.2, base);
+    let sky = -ADAMS_SKY * smooth(0.5, 0.0, v) * smooth(-0.5, 1.2, base);
+    let (dx, dy) = ((u - 0.5) * 2.0, (v - 0.5) * 2.0);
+    let edge = -ADAMS_EDGE * smooth(0.55, 1.0, ((dx * dx + dy * dy) * 0.5).sqrt());
+    let local = ADAMS_LOCAL * (l - base).clamp(-2.5, 2.5) * (0.35 + 0.65 * (-(base / 3.2).powi(2)).exp());
+    k * (open + hold + sky + edge + local)
+}
+
 /// Dehaze of one linear colour: `d` is the slider (-1..1), `air` the airlight, `dark` the blurred darkest channel at this pixel.
 fn haze_pixel(c: [f32; 3], d: f32, air: f32, dark: f32) -> [f32; 3] {
     // the veil is limited to the pixel's own darkest channel: a dark pixel next to a bright area is not credited with its veil
@@ -173,7 +202,11 @@ fn haze_pixel(c: [f32; 3], d: f32, air: f32, dark: f32) -> [f32; 3] {
 /// (`gray`: all three channels equal) is worked on as one channel. `margin` is the strip (pixels left and right, above and below) of
 /// black film edge the cut-out holds round the picture: it is no picture, so the planes the effects measure with (the veil, the
 /// smoothed luminance) see the nearest picture pixels there instead of black, or a rim of the effect would run along the edge.
-pub fn apply(px: &mut [[u16; 3]], w: usize, h: usize, gray: bool, margin: (usize, usize), s: &Settings) {
+pub fn apply(px: &mut [[u16; 3]], w: usize, h: usize, gray: bool, margin: (usize, usize), s: &Settings) { apply_long(px, w, h, gray, margin, s, w.max(h)) }
+
+/// [`apply`] for a piece of a bigger picture: `long` is the long side of that whole picture, in pixels of `px`, which the radii of the effects
+/// are a share of (so that a piece at full size gets the same radii as the whole picture at full size).
+pub fn apply_long(px: &mut [[u16; 3]], w: usize, h: usize, gray: bool, margin: (usize, usize), s: &Settings, long: usize) {
     if !is_on(s) || w == 0 || h == 0 || px.len() < w * h { return; }
     let px = &mut px[..w * h];
     // a strip that leaves no picture is no strip
@@ -181,7 +214,10 @@ pub fn apply(px: &mut [[u16; 3]], w: usize, h: usize, gray: bool, margin: (usize
     let seen = |x: usize, y: usize| px_at(px, w, x.clamp(mx, w - 1 - mx), y.clamp(my, h - 1 - my));
     let (haze, texture, clarity) = ((s.haze / 100.0).clamp(-1.0, 1.0), (s.texture / 100.0).clamp(-1.0, 1.0), (s.clarity / 100.0).clamp(-1.0, 1.0));
     let spare = (s.grain_spare / 100.0).clamp(0.0, 1.0);
-    let long = w.max(h) as f32;
+    let adams = if s.adams >= 0.5 { (s.adams / 100.0).clamp(0.0, 1.0) } else { 0.0 };
+    // the picture itself, without the strip of film edge: where a pixel lies in it, for the sky and the edges
+    let (pw, ph) = ((w - 2 * mx).max(1) as f32, (h - 2 * my).max(1) as f32);
+    let long = long.max(1) as f32;
     let table = decode_table();
     let dec = |p: [u16; 3]| if gray { let v = table[p[0] as usize]; [v, v, v] } else { [table[p[0] as usize], table[p[1] as usize], table[p[2] as usize]] };
 
@@ -192,14 +228,16 @@ pub fn apply(px: &mut [[u16; 3]], w: usize, h: usize, gray: bool, margin: (usize
         gaussian(&m, (0.02 * long).max(1.0))
     });
     let air = dark.as_ref().map(airlight).unwrap_or(1.0);
-    let planes = (clarity != 0.0 || texture != 0.0).then(|| {
+    let planes = (clarity != 0.0 || texture != 0.0 || adams > 0.0).then(|| {
         let mut l = Plane::new(w, h);
         par_rows(&mut l.data, w, |y, row| for (x, v) in row.iter_mut().enumerate() { *v = log_lum(dec(seen(x, y))); });
         let q = (clarity != 0.0).then(|| guided_fast(&l, (0.012 * long).max(1.0), CLARITY_EPS));
         let fine = (texture != 0.0 || spare > 0.0).then(|| gaussian(&l, (0.0018 * long).max(0.6)));
         // Korrel sparen compares each pixel's detail with the grain of its tone
         let grain = (spare > 0.0).then(|| fine.as_ref().map(|f| grain_by_tone(&l, f))).flatten();
-        (l, q, fine, grain)
+        // the areas of the Adams look: the same plane, smoothed edge-aware over 4 % of the long edge
+        let area = (adams > 0.0).then(|| guided_fast(&l, (0.04 * long).max(1.0), BASE_EPS));
+        (l, q, fine, grain, area)
     });
 
     par_rows(px, w, |y, row| {
@@ -212,7 +250,7 @@ pub fn apply(px: &mut [[u16; 3]], w: usize, h: usize, gray: bool, margin: (usize
                 if hazed != c { changed = true; }
                 c = hazed;
             }
-            if let Some((l, q, fine, grain)) = &planes {
+            if let Some((l, q, fine, grain, area)) = &planes {
                 let own = l.data[i];
                 // the mid-tone weight sees the log luminance after Dehaze (LightCraft: the base plus the shift Dehaze made)
                 let base = if changed { log_lum(c) } else { own };
@@ -220,6 +258,7 @@ pub fn apply(px: &mut [[u16; 3]], w: usize, h: usize, gray: bool, margin: (usize
                 let keep = |d: f32, scale: f32| grain.as_ref().map_or(1.0, |g| grain_weight(spare, d, grain_at(g, own) * scale));
                 if let Some(q) = q { let d = own - q.data[i]; delta += clarity_delta(clarity, d, base) * keep(d, CLARITY_GRAIN); }
                 if texture != 0.0 && let Some(fine) = fine { let d = own - fine.data[i]; delta += texture_delta(texture, d) * keep(d, 1.0); }
+                if let Some(area) = area { delta += adams_delta(adams, own, area.data[i], (x as f32 - mx as f32 + 0.5) / pw, (y as f32 - my as f32 + 0.5) / ph); }
                 if delta != 0.0 {
                     let gain = delta.exp2();
                     c = c.map(|v| v * gain);
@@ -273,6 +312,42 @@ mod tests {
         let mut f = flat.clone();
         apply(&mut f, w, h, true, (0, 0), &settings(60.0, 0.0, 0.0));
         assert!(mean_change(&f, &flat) < 3e-4, "a flat area is at the airlight, which Dehaze leaves where it is: {}", mean_change(&f, &flat));
+    }
+
+    #[test]
+    fn adams_burns_the_sky_in_from_the_top_opens_the_shadows_and_burns_the_corners_in() {
+        let (w, h) = (240usize, 160usize);
+        let adams = |k: f32| Settings { adams: k, ..Settings::default() };
+        assert!(is_on(&adams(100.0)) && !is_on(&adams(0.0)) && !is_on(&adams(0.2)));
+        // a light sky over a dark land
+        let src = picture(w, h, |_, y| if y < 70 { 0.8 } else { 0.04 });
+        let mut out = src.clone();
+        apply(&mut out, w, h, true, (0, 0), &adams(100.0));
+        // the sky is burnt in, and more at the top than lower down
+        assert!(value(&out, w, 120, 5) < value(&src, w, 120, 5) - 0.15, "{} -> {}", value(&src, w, 120, 5), value(&out, w, 120, 5));
+        assert!(value(&out, w, 120, 5) < value(&out, w, 120, 40) - 0.03, "top {} lower {}", value(&out, w, 120, 5), value(&out, w, 120, 40));
+        // the dark land is opened up, in the middle of the picture
+        assert!(value(&out, w, 120, 120) > value(&src, w, 120, 120) + 0.01, "{} -> {}", value(&src, w, 120, 120), value(&out, w, 120, 120));
+        // and burnt in at the corner: the same land is darker there than in the middle of the lower edge
+        assert!(value(&out, w, 5, 150) < value(&out, w, 120, 150) - 0.005, "corner {} middle {}", value(&out, w, 5, 150), value(&out, w, 120, 150));
+        // half the strength moves it about half as far
+        let mut half = src.clone();
+        apply(&mut half, w, h, true, (0, 0), &adams(50.0));
+        let (full_drop, half_drop) = (value(&src, w, 120, 5) - value(&out, w, 120, 5), value(&src, w, 120, 5) - value(&half, w, 120, 5));
+        assert!(half_drop > 0.3 * full_drop && half_drop < 0.8 * full_drop, "{half_drop} of {full_drop}");
+    }
+
+    #[test]
+    fn adams_adds_contrast_round_an_area_without_a_halo_at_a_strong_edge() {
+        let (w, h) = (400usize, 80usize);
+        // gentle stripes of 10 px on mid grey, left; a strong edge at x = 300
+        let src = picture(w, h, |x, _| if x >= 300 { 0.85 } else if x < 200 { 0.4 * if (x / 10) % 2 == 0 { 0.94 } else { 1.06 } } else { 0.4 });
+        let mut out = src.clone();
+        apply(&mut out, w, h, true, (0, 0), &Settings { adams: 100.0, ..Settings::default() });
+        let (s0, s1) = (spread(&src, w, 40, 40, 160), spread(&out, w, 40, 40, 160));
+        assert!(s1 > s0 * 1.1, "the stripes stand out more: {s0} -> {s1}");
+        // the strong edge is still there, and lighter on its light side than on its dark side
+        assert!(value(&out, w, 308, 40) - value(&out, w, 292, 40) > 0.15, "the edge stays");
     }
 
     #[test]
