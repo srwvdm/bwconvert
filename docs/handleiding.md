@@ -544,6 +544,11 @@ Zet `NEGDEBUG=1` om te zien hoe het kader gevonden wordt.
 - Het Loupedeck+ is een USB-MIDI-apparaat: Linux heeft er geen stuurprogramma voor nodig en BWConvert leest zijn poort zelf
   (`/dev/snd/midiC<n>D0`, het geluidskaartnummer vindt het programma in `/proc/asound/cards`). Een draaiknop stuurt relatieve stapjes (één stap
   vooruit of terug), een toets of het indrukken van een draaiknop stuurt een noot.
+- **Op een andere computer**: het Loupedeck zelf werkt alleen op **Linux** (de poort `/dev/snd/midiC<n>D0` bestaat alleen daar; op Windows en macOS wordt
+  het niet gevonden) en is tot nu toe alleen op de computer van de maker geprobeerd. Op een andere Linux-computer moet het apparaat met "Loupedeck" in de naam in
+  `/proc/asound/cards` staan, de gebruiker de poort mogen lezen (de groep `audio`, als het bureaublad dat niet regelt) en geen ander programma de poort
+  vasthouden. Toetsen van het toetsenbord en het muiswiel hebben geen apparaat nodig. De koppelingen staan in `~/.config/negconvert/midi.txt` (het programma
+  zoekt de map via `HOME`): kopieer dat bestand naar de andere computer om ze mee te nemen. Een ander MIDI-apparaat dan het Loupedeck wordt nog niet herkend.
 - Zet het aan op het tabblad **Instellingen**, bij **Loupedeck+ (MIDI)**: *Het Loupedeck+ gebruiken om schuiven en knoppen te bedienen*. Het staat standaard
   uit, want **één programma tegelijk** kan die poort lezen: staat het aan, dan krijgt bijvoorbeeld darktable de poort niet. Zet je het uit, dan laat BWConvert
   de poort los. Eronder staat of het apparaat gevonden is (*Verbonden: /dev/snd/midiC2D0*), of het niet gevonden is, of dat de poort niet te openen is
