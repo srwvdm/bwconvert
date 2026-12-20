@@ -3737,6 +3737,27 @@ mod fixed_ends_tests {
     }
 
     #[test]
+    fn without_the_ends_fixed_brightness_still_leaves_the_ends_of_the_picture_where_they_are() {
+        // Multigrade without the fixed ends (the default): the print runs from what the paper gives for the thinnest to what it gives for the densest
+        // part, and brightness (a power) used to move both, as exposure does
+        let (w, h) = (500usize, 20usize);
+        for grade in [0.0f32, 2.0, 3.5] {
+            let (plain, fixed) = row(frame(w, h, 1.2), w, h, &settings(false, grade, Some(BASE)));
+            assert!(!fixed);
+            for brightness in [-30.0f32, 30.0] {
+                let (b, _) = row(frame(w, h, 1.2), w, h, &Settings { brightness, ..settings(false, grade, Some(BASE)) });
+                // (the clear film is the thinnest end; a little beyond it a power with a bend is steep, as it is on every profile)
+                let (thin, dense) = (10usize, w - 1);
+                assert!((b[thin] as i32 - plain[thin] as i32).abs() <= 3 && (b[dense] as i32 - plain[dense] as i32).abs() <= 3,
+                    "grade {grade}, brightness {brightness}: ends {} {} against {} {}", b[thin], b[dense], plain[thin], plain[dense]);
+                let mid = (plain[thin] as i32 + plain[dense] as i32) / 2;
+                let at = (60..=dense).min_by_key(|i| (plain[*i] as i32 - mid).abs()).unwrap();
+                assert!((b[at] > plain[at]) == (brightness > 0.0) && (b[at] as i32 - plain[at] as i32).abs() > 8, "grade {grade}, brightness {brightness}: {} against {}", b[at], plain[at]);
+            }
+        }
+    }
+
+    #[test]
     fn with_the_ends_fixed_the_film_base_is_black_and_the_densest_part_white_on_every_grade() {
         let (w, h) = (500usize, 20usize);
         for grade in [-1.0f32, 0.0, 2.0, 3.5, 5.0] {
