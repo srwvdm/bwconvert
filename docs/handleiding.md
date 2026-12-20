@@ -54,6 +54,10 @@ bwconvert-gui ~/data/Negative/Map_3/Blad_53
   schuif **Kanteling** om het recht te zetten. Kies daarna **Uitsnede** om het resultaat te zien; het negatief krijgt
   het label "kader" in de filmstrip. **Automatisch kader terug** zet het weer op wat het programma vond. Het kader
   hoort bij één negatief en wordt standaard niet gekopieerd naar de rest (op het tabblad *Kopiëren* kun je de groep *Kader* aanvinken).
+  **De verhouding blijft:** op het tabblad *Kader* houdt het kader de vorm van het **Formaat** dat je daar hebt gekozen (6x7 blijft 4:5, 135 blijft
+  2:3): een hoek houdt de overstaande hoek vast en een zijde de overstaande zijde, en een liggend kader blijft liggen en een staand kader staan. Bovenin
+  het beeld staat dan "de vorm 4:5 blijft". Is het formaat *automatisch*, dan is het kader vrij. Bij een digitale foto is de uitsnede vrij. Het kader stel je alleen
+  op het tabblad *Kader* in; *Conversie* heeft geen schakelaar *Uitsnede / Hele scan*.
 * **Bovenin** staan de tabbladen in de volgorde waarin je een negatief afwerkt: **Film** (wat de film is), **Kader** (de uitsnede, spiegelen en
   draaien, de lens van de scan), **Conversie** (hoe de scan wordt omgezet: randmarge, filmbasis, de hele film meten en instellen),
   **Licht** (toon en alles wat daarna komt), **Retouch**, **Burn & Dodge**, **Kopiëren** (de instellingen van dit negatief naar de rest),
@@ -85,6 +89,7 @@ bwconvert-gui ~/data/Negative/Map_3/Blad_53
   Onder de knop staat een inklapbaar blok **Negatieven kiezen voor het omzetten** (standaard dicht): met een vinkje per negatief, en *Alles* en *Niets*.
   Zijn niet alle negatieven gekozen, dan staat er op de knop "N van de M negatieven omzetten" en worden alleen die omgezet. De keuze geldt
   voor de map die open is en wordt niet bewaard.
+* **Sneltoetsen.** Alle sneltoetsen van het programma gaan met de **Ctrl**-toets; een losse toets is voor koppelingen (zie *Instellingen*). **Ctrl + 1** tot en met **Ctrl + 9** kiezen de tabbladen in de volgorde van de balk; **Ctrl + J** zet de clipping aan of uit; op *Burn & Dodge* zet **Ctrl + M** de selectie op het beeld aan of uit, **Ctrl + E** draait de pen om (toevoegen of verwijderen) en **Ctrl + [** en **Ctrl + ]** maken de kwast kleiner en groter (op *Retouch* het rondje); **Ctrl + Z** haalt op *Retouch* het laatst toegevoegde plekje weg en **Ctrl + wiel** zoomt. **Ctrl + X**, **Ctrl + C** en **Ctrl + V** blijven knippen, kopiëren en plakken. Alleen de toetsen die bij het kiezen of weghalen horen staan los: de pijltjes (volgend en vorig negatief), **Delete** (het gekozen plekje weg), **Esc** (loslaten of stoppen met koppelen) en **F1** (de uitleg van het tabblad).
 * Rechts in de bovenbalk staat **Help**, een link (geen tabblad): hij opent de startpagina van de uitleg in de browser, in de taal van het venster; de toets **F1** opent de pagina van het tabblad waar je bent. Die startpagina leidt naar een pagina over elk tabblad (Film, Kader, Conversie, Licht, Retouch, Burn & Dodge, Kopiëren, Export, Instellingen) en naar een korte pagina "Aan de slag". De pagina's zijn gewone webpagina's (HTML en één stijlbestand, ook voor een donkere browser) en staan in het programma ingebouwd; bij het openen worden ze naar `~/.cache/negconvert/help/` geschreven en daar met `xdg-open` geopend. Ze werken dus zonder internet.
 * De tekst van de uitleg staat, in het Nederlands en het Engels naast elkaar, in `help/bouw_help.py`. Verander je iets, draai dan `python3 help/bouw_help.py` (in de map negconvert): dat maakt `help/nl/*.html`, `help/en/*.html` en `help/stijl.css` opnieuw; `../werk/bouw.sh naar-werk` en een nieuwe bouw nemen ze op. Een pagina schrijf je als kleine opmaaktekst: `## Kop`, `- punt`, `**vet**`, `` `code` `` en `[[pagina|tekst]]` voor een verwijzing. Een nieuwe pagina komt in `ORDER` en `PAGES` in het script én in de lijst `HELP_FILES` in `gui/main.rs`; de tests zeggen het als een van die drie niet klopt (een pagina per tabblad in beide talen, geen verwijzing naar een pagina die er niet is, geen overgebleven opmaaktekens, en de lijst komt overeen met de bestanden).
 * Het tabblad **Kopiëren** (voor Export) zet de instellingen van het negatief dat je open hebt op de hele
@@ -100,7 +105,7 @@ bwconvert-gui ~/data/Negative/Map_3/Blad_53
 ## Secties inklappen
 
 - Elke sectie van het instellingenpaneel (*Kader*, *Beeld*, *Lens van de scan*, *Voor de conversie (meting)*, *Toon en licht*, *Zones*,
-  *Haze, texture en clarity*, *Detail* en *Film*) heeft een kop met een driehoek, zoals *Meer toon-instellingen*: klik erop om de
+  *Haze, texture en clarity*, *Detail* en *Film*) heeft een kop met een driehoek: klik erop om de
   sectie in of uit te klappen. Veel instellingen gebruik je maar één keer per film (kader, lens, meting, filmbasis); klap ze dan in en je
   scrolt minder. De schakelaar *Uitsnede / Hele scan* onder de kop *Kader* blijft zichtbaar, ook als *Kader* is ingeklapt.
 - Welke secties open of dicht zijn wordt bewaard in `~/.config/negconvert/secties.json` en geldt voor alle mappen en alle negatieven:
@@ -121,7 +126,7 @@ opnieuw te beginnen.
 
 ## Instellingen wissen: een foto of de hele film
 
-Onderaan de tabbladen *Kader* en *Conversie* staan twee knoppen om terug te gaan naar de beginwaarden (alles op 0, Multigrade zoals bij een nieuw negatief):
+Onderaan het tabblad *Conversie* staan twee knoppen om terug te gaan naar de beginwaarden (alles op 0, Multigrade zoals bij een nieuw negatief):
 - **Instellingen van deze foto wissen**: alle instellingen van dit negatief gaan terug
   naar de beginwaarden, alle schuiven in het midden op 0 (kader, plekjes, tooncurve, zones, Burn & Dodge...). Ook *Strook van twee: rechter
   negatief* gaat dan uit voor deze foto; vink je het weer aan, dan geldt het weer voor de hele film.
@@ -342,8 +347,8 @@ De conversie is die van LightCraft (`crates/film`), met dezelfde onderdelen als 
 Tonen (13 tooncurves), Belichting, Helderheid, Contrast, Lichten, Schaduwen, Witten, Zwarten, Lab Glow, Lab Fade,
 Soft Highs en Soft Lows, Witclip en Zwartclip (die staan bij de gewone schuiven, voor zwart-wit), witbalans (preset, Auto-neutraal, Temp, Tint), verzadiging, kleurmodel
 (vijf modellen; geen Frontier- of Noritsu-LUT's) en kleurbalans voor mids, highs en shadows. De kleuronderdelen
-gelden voor Kleur-uitvoer. De blokken "Kleur" en "Meer toon-instellingen" klappen vanzelf open als de uitvoer op Kleur
-staat en zijn ingeklapt bij Grijs (met één klik open). Niet aanwezig: scherpte (Sharpen) en een LUT-sterkte.
+gelden voor Kleur-uitvoer. Lichten, Witten, Zwarten, Lab Glow, Lab Fade, Soft Highs en Soft Lows staan als gewone schuiven
+onder het zwartniveau (niet meer in een inklapbaar blok). Niet aanwezig: scherpte (Sharpen) en een LUT-sterkte.
 
 ## Zeer grote RW2-scans (pixel-shift) worden teruggeschaald naar 47 megapixel
 
@@ -368,7 +373,7 @@ en de inpainting van LightCraft ("Find Dust Spots" en Heal). Er wordt alleen gez
 * **Met de hand (venster), tabblad Retouch:** de plekjes en hun rondjes zie je alleen in dit tabblad; in de andere tabbladen
   zijn ze weg (het herstel blijft wel in het beeld). In plaats van de muisaanwijzer zie je een rondje zo groot als het
   penseel; de buitenste dunne cirkel is waar de rand (*feather*) uitvloeit. **Het muiswiel maakt het rondje groter of kleiner**
-  (ook `[` en `]`), **Ctrl + wiel zoomt**, slepen verschuift het beeld.
+  (ook **Ctrl + [** en **Ctrl + ]**), **Ctrl + wiel zoomt**, slepen verschuift het beeld.
   * Drie manieren om te herstellen: **Verwijderen** (ingevuld uit wat eromheen zit, met de korrel van de film erover),
     **Heal** (de structuur van een andere plek, de *bron*, in de toon van de omgeving van het plekje) en **Clone** (de pixels
     van de bron zoals ze zijn). Bij Heal en Clone kiest het programma zelf een schone plek vlakbij als bron (blauwgroen
@@ -534,6 +539,64 @@ Zet `NEGDEBUG=1` om te zien hoe het kader gevonden wordt.
 - Voor wie aan het programma werkt: elke tekst staat in beide talen bij elkaar waar hij gebruikt wordt, Nederlands eerst:
   `tr!("Uit", "Off")`, met ingevulde waarden `trf!("{n} negatieven", "{n} negatives")` (zie `lang.rs`).
 
+## Het Loupedeck+ bij de schuiven en knoppen (MIDI)
+
+- Het Loupedeck+ is een USB-MIDI-apparaat: Linux heeft er geen stuurprogramma voor nodig en BWConvert leest zijn poort zelf
+  (`/dev/snd/midiC<n>D0`, het geluidskaartnummer vindt het programma in `/proc/asound/cards`). Een draaiknop stuurt relatieve stapjes (één stap
+  vooruit of terug), een toets of het indrukken van een draaiknop stuurt een noot.
+- Zet het aan op het tabblad **Instellingen**, bij **Loupedeck+ (MIDI)**: *Het Loupedeck+ gebruiken om schuiven en knoppen te bedienen*. Het staat standaard
+  uit, want **één programma tegelijk** kan die poort lezen: staat het aan, dan krijgt bijvoorbeeld darktable de poort niet. Zet je het uit, dan laat BWConvert
+  de poort los. Eronder staat of het apparaat gevonden is (*Verbonden: /dev/snd/midiC2D0*), of het niet gevonden is, of dat de poort niet te openen is
+  (een ander programma heeft hem, of je mag hem niet lezen).
+- **Alles koppel je op dezelfde plek**: op *Instellingen*, onder **Schuiven en knoppen koppelen**. Daar staat een kopje per onderdeel van het programma, dicht
+  tot je het opent: **Algemeen** (negatieven, tabbladen, venster, zones en clipping), **Adjust**, **Kader**, **Conversie**, **Retouch**, **Burn & Dodge**, **Export** en
+  **Kopiëren**. Onder elk kopje staan alle schuiven en knoppen van dat tabblad, elk met een eigen knop **koppelen**. Klik erop: een **schuif** koppel je aan
+  een draaiknop door er aan te draaien, een **knop** aan een toets door erop te drukken (een draaiknop indrukken telt ook). Het nummer staat dan op de regel
+  (*draaiknop 35*, *toets 95*). Klik nog eens om te stoppen zonder te koppelen (**Esc** stopt ook); **wis** haalt de koppeling weg; koppelen op een regel waar al iets staat
+  vervangt het. Naast de schuiven in het venster zelf staat geen knopje meer. Een draaiknop hoort bij één schuif en een toets bij één knop; koppel je er een aan een
+  tweede, dan laat hij de eerste los. Wat je koppelt wordt bewaard in `~/.config/negconvert/midi.txt` (gewone tekst, een regel per koppeling) en geldt voor alle films.
+- **Een koppeling geldt alleen op het tabblad van zijn kopje**; alleen bij **Algemeen** geldt hij op elk tabblad. Zo kan dezelfde toets of draaiknop op elk tabblad iets anders doen, en heb je
+  met een kleine controller met weinig knoppen genoeg: een draaiknop is op *Adjust* de belichting, op *Retouch* de penseelgrootte en op *Burn & Dodge* de kwast, een toets zet op *Retouch* een soort plekje aan
+  en op *Burn & Dodge* een nieuwe selectie. Een toets onder *Algemeen* (Vorig en Volgend negatief, de tabbladen) werkt overal, behalve op een tabblad dat diezelfde toets zelf heeft gekoppeld: daar wint
+  de koppeling van het tabblad. Een toets of draaiknop kan dus meerdere keren in de lijst staan, één keer per tabblad; koppel je hem op een tabblad aan een tweede knop, dan laat hij alleen op dat tabblad de eerste los.
+  Op een tabblad dat bij zijn toets niets heeft staan (en niet bij *Algemeen*) doet de toets niets.
+- **Schuiven**: de schuiven van *Adjust*, de kanteling en de zwarte filmrand bij *Kader*, de randmarge bij *Conversie*, de grootte, rand, dekking en gevoeligheden bij *Retouch*, en bij
+  *Burn & Dodge* de kwast (grootte, hardheid, dekking) en alles wat de selectie doet (lichter of donkerder, gradatie, contrast, veer, gladstrijken, zachte rand, gaten dichten).
+  Eén stap van een knop is **een honderdste van het bereik** van de schuif (net als een tik van het muiswiel); de gradatie schuift per drie stappen één gradatie op.
+  Het beeld volgt snel terwijl je draait en wordt scherp een ogenblik nadat je ophoudt, zoals bij een schuif die je met de muis sleept.
+- De draaiknop **indrukken** zet de schuif terug op zijn beginwaarde (0, of de waarde die een rechtsklik ook geeft; bij de gradatie de standaardgradatie). Het
+  Loupedeck stuurt bij een druk op een draaiknop de noot met hetzelfde nummer als de knop. Een druk draait de knop vaak een tikje mee: de draaibewegingen van de eerste
+  0,3 seconde na een druk worden daarom genegeerd. Neem je zo'n druk als toets voor een knop van het venster, dan wint de knop (de schuif gaat dan niet terug op zijn beginwaarde).
+- **Knoppen**: een toets doet wat een klik op die knop doet; bij een vinkje of een keuze zet hij die om. Er staan onder meer **Vorig negatief**, **Volgend negatief** en **Vergrootglas**,
+  de negen **tabbladen**, **Map openen…**, **Help** (de startpagina van de uitleg) en **Help van dit tabblad** (wat de toets **F1** op het toetsenbord ook doet), **Zones** en **Clipping** onder het beeld, bij *Adjust* de drie looks, bij *Kader* uitsnede en hele scan, kader opnieuw bepalen,
+  spiegelen en draaien (0°, 90°, 180°, 270°), bij *Conversie* het kiezen van de filmbasis en het meten van de hele film, bij *Retouch* de drie soorten plekjes, stof zoeken, voorstellen overnemen of wissen
+  en de plekjes wissen of terugzetten, bij *Burn & Dodge* een nieuwe, vorige en volgende selectie, de lucht, de pen en het gereedschap, de vinkjes van de selectie en het ongedaan maken, leegmaken en
+  verwijderen, en bij *Export* het omzetten en het contactvel. Een knop reageert alleen als je hem op dat moment ziet: de toets voor *Burn & Dodge* doet op het tabblad *Film* niets. Het vergrootglas hoort
+  bij **Adjust**: staat het venster op een ander tabblad, dan gaat de toets daarheen en zet het vergrootglas aan.
+- **Zoom van het hele beeld**: bij **Algemeen** staat de zoom van het beeld, wat het muiswiel ook doet. Koppel een draaiknop: draaien zoomt in en uit (rond de muis als die op het beeld staat, anders rond
+  het midden van wat je ziet), de knop **indrukken** zet het hele beeld weer in beeld. **Zoom: het hele beeld in beeld** doet dat ook als gewone toets.
+- **Toetsen van het toetsenbord**: niet alleen het Loupedeck, ook de toetsen van het gewone toetsenbord kun je aan knoppen en schuiven koppelen, ook zonder Loupedeck. Het staat standaard uit: zet het vinkje
+  **Toetsen van het toetsenbord aan knoppen en schuiven koppelen** aan (onder het kopje *Toetsenbord* op *Instellingen*; het Loupedeck hoeft daarvoor niet aan te staan). Dan staat in de lijst bij elke **knop** naast
+  *koppelen* (de toets van het Loupedeck) een tweede knop **+ toetsenbord**: klik erop en druk op een letter, een cijfer of **F1** tot **F12**. Het wordt *toetsenbord F1*; **wis** haalt die toets weg en laat die van het Loupedeck staan.
+  Zo koppel je bijvoorbeeld **Help** aan **F1**, of **Volgend negatief** aan een letter. Een toets van het toetsenbord doet wat een klik op de knop doet en hoort, zoals alle koppelingen, bij het tabblad van zijn
+  kopje (bij *Algemeen*: overal). Je kunt elke letter, elk cijfer (0 tot en met 9) en F1 tot F12 nemen. De eigen sneltoetsen van het programma gaan allemaal met **Ctrl** (zie hieronder), dus een losse toets is altijd vrij voor een koppeling. Alleen **F1** is een losse toets: koppel je hem zelf aan iets, dan doet F1 dat op het tabblad waar de koppeling geldt. Er gebeurt niets zolang je in een tekstveld typt of Ctrl, Alt of Cmd ingedrukt houdt.
+  **F1** doet zonder koppeling wat het al deed: de uitleg van het tabblad waar je bent openen. Koppel je F1 zelf aan iets, bijvoorbeeld aan **Help** (de startpagina), dan doet F1 dat.
+- **Een toets vasthouden en draaien**: met een toets die je vasthoudt verander je met een draaiknop **of met het muiswiel** één zone of één schuif (een toets en een muis zijn genoeg, ook zonder Loupedeck; omhoog draaien is meer, een stap is een honderdste van het bereik); zonder toets doet de draaiknop gewoon wat er op het tabblad aan gekoppeld is. Zo is een
+  controller met weinig draaiknoppen genoeg. De toets mag een toets van het **toetsenbord** zijn (zet het vinkje hierboven aan) of een toets van het Loupedeck. Er zijn twee dingen te koppelen:
+  - **De draaiknop** voor vasthouden en draaien: onder het kopje **Toets vasthouden en draaien (de zones en elke schuif)**, bovenste regel. Je mag een draaiknop nemen die al ergens anders aan gekoppeld is, bijvoorbeeld
+    draaiknop 33 (*Exposure* op het Loupedeck): die koppeling blijft staan. Kies je geen draaiknop, dan doet elke draaiknop mee zolang een toets vast is.
+  - **De toets** zelf. Bij **elke schuif** staat naast *koppelen* (de eigen draaiknop van de schuif) een tweede knop **+ toets vasthouden**: klik erop en druk op een letter, een cijfer of F-toets van het toetsenbord (als dat aan staat)
+    of op een toets van het Loupedeck. Het wordt *houd toetsenbord B* of *houd toets 95*; **wis** haalt alleen die toets weg, de draaiknop van de schuif blijft. Zo onthoud je dat **B** Blacks is en **H** Lichten, zonder dat de
+    draaiknop een opschrift nodig heeft. Het kopje **Toets vasthouden en draaien** heeft verder elf regels **Zone 0** tot en met **Zone X**: dezelfde vasthoudtoets voor de elf zones.
+  - Zolang de toets vast is, staat de naam van de schuif in kleur, en een stap is een honderdste van het bereik (bij de zones twee honderdste). De draaiknop **indrukken** terwijl je de toets vasthoudt (alleen als je hierboven
+    een draaiknop koos) zet de schuif of zone terug op de beginwaarde. Bij de zones is het cijfer onder de schuifjes onderstreept. Het beeld laat de zone in kleur zien zodra je er **Shift** bij indrukt; zonder Shift zie je de foto veranderen terwijl je draait. De sectie **Zones** moet open staan.
+  - Een toets om vast te houden hoort bij het tabblad van zijn schuif: dezelfde letter kan op Retouch iets anders vasthouden dan op Adjust. De zonetoetsen werken op Adjust en bij de selecties van Burn & Dodge.
+- Welke kant op is vooruit hangt van de knop: staat het verkeerd om, zet dan **Draairichting omkeren** aan (geldt voor alle draaiknoppen). **Alle koppelingen wissen**
+  maakt de hele lijst leeg.
+- Voor wie aan het programma werkt: `NEGCONVERT_MIDI=<bestand of poort>` leest dat in plaats van het Loupedeck (een gewoon bestand met MIDI-bytes werkt als testhulp),
+  `NEGCONVERT_MIDI_CONFIG=<bestand>` kiest een ander bestand voor de koppelingen en `NEGCONVERT_MIDI_OPEN=1` laat de kopjes op de instellingenpagina open beginnen. Een nieuwe knop of schuif met een
+  naam (`mslider!`, `slider_k`, `midi_press`) moet ook in `midi_actions()` staan, anders slaat een test alarm.
+
 ## Kleur: preset en Grijs / Kleur op het tabblad Film
 
 - De **preset** en de keuze **Grijs / Kleur** staan op het tabblad **Film**, onderaan, in het blok *Kleur*, en gelden voor de hele film (elk negatief
@@ -549,7 +612,7 @@ Zet `NEGDEBUG=1` om te zien hoe het kader gevonden wordt.
 De volgorde is die waarin je een negatief afwerkt. (Het oude tabblad *Negatieven* heet nu **Licht**, en *Kader & conversie* is gesplitst in
 **Kader** en **Conversie**.) Het venster begint op *Film*, de eerste stap; de tabbladen *Film* en *Instellingen* laten geen beeld zien, dus kies voor het beeld een van de andere.
 Op *Kopiëren* (net voor *Export*) kies je van welk negatief (het open negatief), naar welke (alle andere of één) en wat (de groepen).
-De knoppen *Standaard* (*Reset*) en *Instellingen kopiëren…* onderaan *Licht* zijn weg: *Instellingen van deze foto wissen* (bij *Kader* en *Conversie*) doet wat *Reset*
+De knoppen *Standaard* (*Reset*) en *Instellingen kopiëren…* onderaan *Licht* zijn weg: *Instellingen van deze foto wissen* (bij *Conversie*) doet wat *Reset*
 deed, met een vraag vooraf en ongedaan maken, en kopiëren gaat via het tabblad.
 
 
@@ -579,7 +642,7 @@ deed, met een vraag vooraf en ongedaan maken, en kopiëren gaat via het tabblad.
   Shift = tijdelijk de andere pen. "Laatste lijn ongedaan" neemt de laatst getekende lijn terug, welke pen het ook was.
 - Scrollen = zoomen; rechtermuisknop of Ctrl+slepen = verschuiven. De lijn die je op dat moment tekent is rood.
 
-- De knop **Selectie tonen (M)** bovenaan het tabblad (en de toets **M**) zet de oranje vlek en de lijnen van alle selecties op het
+- De knop **Selectie tonen (Ctrl+M)** bovenaan het tabblad (en de toets **Ctrl + M**) zet de oranje vlek en de lijnen van alle selecties op het
   beeld uit of aan, om te zien wat je wijzigingen met het beeld doen. Het ronde kwastje en de streek of lijn die je op dat moment maakt blijven
   zichtbaar.
 
@@ -587,7 +650,7 @@ deed, met een vraag vooraf en ongedaan maken, en kopiëren gaat via het tabblad.
 
 - Naast **Lijn (omsluiten)** heeft elke selectie het gereedschap **Kwast (verven)**: je verft over het beeld zoals je in het
   masker van Photoshop of GIMP verft, en wat je verft wordt aan de selectie toegevoegd (oranje pen) of eruit gehaald (cyaan pen;
-  Shift of de toets **X** = tijdelijk de andere pen). Een klik is een stip. Tijdens het verven zie je de streek meteen zoals hij
+  Shift of **Ctrl + E** = tijdelijk de andere pen). Een klik is een stip. Tijdens het verven zie je de streek meteen zoals hij
   wordt: een zachte vlek in de kleur van de pen, zonder lijnen of randen. Het beeld met de nieuwe selectie volgt even later.
 - **Kwastgrootte** loopt van 10 tot 1000 pixels van de scan (de straal van de kwast; toets **[** en **]**). De ronde cursor op het
   beeld laat zien hoe ver de kwast reikt en, als hij zacht is, met een tweede cirkel waar het volle deel ophoudt.
@@ -783,7 +846,7 @@ dus mét retouch, burn & dodge en alle correcties, maar zonder lagen. Het bestan
 
 - In de balk onder het beeld (tabbladen Licht en Burn & Dodge), tweede rij "Clipping:": twee knoppen die je los van elkaar aan en
   uit zet. **Hoge lichten (wit)** tekent zuiver wit rood op het beeld, **Schaduwen (zwart)** tekent zuiver zwart blauw. Op de knop staat
-  het aandeel van het beeld dat geclipt is; de toets **J** zet beide aan of uit.
+  het aandeel van het beeld dat geclipt is; **Ctrl + J** zet beide aan of uit.
 - Wit is: alle kanalen 254 of 255 in het voorbeeld; zwart: alle kanalen 0 of 1. Het voorbeeld is het 16-bit resultaat naar 8 bit, dus
   dit zijn de waarden die het uiteinde van het bereik bereiken. Eén geclipte pixel blijft zichtbaar als het beeld wordt verkleind.
 - Is er niets geclipt (geen wit en geen zwart), dan staat naast de knoppen een melding dat het beeld waarschijnlijk flets is; ontbreekt
@@ -869,7 +932,7 @@ Negative Lab Pro, NegaDoctor en NegPy laten je die waarde met de hand kiezen; ze
   het de dunste 0,3 % van het beeld zelf, en dat is niet de filmbasis. In het venster staat onder *Voor de conversie (meting)* welke van de twee
   het is, met de gemeten waarde.
 - **Kies filmbasis in de scan** opent de hele scan: **sleep een kader over een stuk blanke film** (tussen twee foto's, langs de rand, waar geen beeld is), of klik
-  erop. De waarde is de mediaan over dat stuk (een stofje telt niet mee). Daarna staat onder Filmbasis **Gekozen: …** en laat het voorbeeld het
+  erop. Wil je toch niet kiezen, dan staat op die plek de knop **Stop met kiezen** (ook een ander tabblad kiezen stopt het). De waarde is de mediaan over dat stuk (een stofje telt niet mee). Daarna staat onder Filmbasis **Gekozen: …** en laat het voorbeeld het
   al zien; kies dan **Voor de hele film** (voor alle negatieven van de map, bewaard in `film-info.json`), **Alleen dit negatief** (bewaard bij de
   instellingen van dit negatief, en gaat boven die van de film) of **Verwerpen**. *Filmbasis van de film wissen* en *Dit negatief terug naar de film*
   halen het weer weg. Op de opdrachtregel: `--filmbasis R,G,B` (lineaire scanwaarden), en met `--instellingen` de waarde die voor de film in het venster is gekozen.
@@ -1095,6 +1158,10 @@ Multigrade; bij kleur of Linear + Gamma staat de keuze uit. Een selectie met een
 - Onder de schuif staat het **dichtheidsbereik** van het negatief en welke gradatie daar volgens de regel van Ilford bij past (de ISO R
   die het dichtst bij 100 keer het bereik ligt).
 - Een zachte gradatie geeft op een normaal negatief geen zuiver zwart of wit, een harde loopt in zwart en wit vast: net als op papier.
+- **Helderheid laat de uiteinden staan**, ook als *zwart en wit vast* uit staat (de standaard): ze buigt de tonen tussen het dunste en het
+  dichtste deel van het negatief, en wat het papier daar afdrukt blijft zoals het was (belichting verschuift die wel, dat is zijn werk). Vroeger
+  stond bij Multigrade zonder vaste uiteinden Helderheid als macht op de ruwe papierwaarden, en die schoof het begin- en eindpunt van de curve
+  mee, als de belichting. De curve in *Toon en licht* en het beeld volgen dit allebei; met vaste uiteinden was het al zo (zwart 0, wit 1).
 - **De toonschuiven werken door**, na het papier: Helderheid, Contrast, Schaduwen, Lichten, Witten, Zwarten, Glow, Fade, Soft Highs
   en Lows, Zones, Zwartniveau, Haze, Texture, Clarity, lokaal contrast, verscherpen en Burn & Dodge (met "licht voor de tooncurve" is dat
   licht op het papier). **Witclip boven 0** houdt de lichten onder papierwit: het dichtste deel van het negatief drukt per stap 2,5 % van papierwit lager af

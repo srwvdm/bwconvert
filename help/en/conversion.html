@@ -19,7 +19,7 @@
 <p>The film base is the clear film, the unexposed negative, as it lies between two pictures or along the edge. That is the black of the conversion, and it is the same for a whole film.</p>
 <ul>
 <li>For each negative the program looks for a piece of clear film itself (film edge or holder opening). If that fails it takes the thinnest part of the picture itself, and that is not the film base; the window warns about it.</li>
-<li>It is better to choose it yourself: <strong>Pick the film base on the scan</strong> opens the whole scan. Drag a frame over a piece of clear film (between two pictures, along the edge). Then choose <strong>For the whole film</strong>, <strong>This negative only</strong> or <strong>Discard</strong>.</li>
+<li>It is better to choose it yourself: <strong>Pick the film base on the scan</strong> opens the whole scan (the button is then called <strong>Stop picking</strong>). Drag a frame over a piece of clear film (between two pictures, along the edge). Then choose <strong>For the whole film</strong>, <strong>This negative only</strong> or <strong>Discard</strong>.</li>
 <li><strong>Clear the film's base</strong> takes it away; <strong>Back to the film's for this negative</strong> lets a negative use the film base of the film again.</li>
 <li><strong>Black and white film: make the channels agree on the film base</strong> (on by default, under <em>Before the conversion (measuring)</em>; <code>--geenmono</code> turns it off): silver is grey, so once the film base is taken away, red, green and blue show the same picture. The program estimates their ratio from the picture and makes the channels equal. The picture is then exactly neutral in color too (there is no color temperature to choose) and quieter: about 11 % less noise than with the brightness of the raw values alone. Turn it off for color film.</li>
 <li><strong>Check of the scan exposure</strong>: under the film base it shows how far the film base is from the sensor's full scale (target 85 %) and what you can change, in thirds of a stop and in steps of your camera, with the gain in noise. On the command line: <code>bwconvert scancontrole FILE|FOLDER</code>.</li>
@@ -43,7 +43,7 @@
 <li>Adjust deviating negatives on <a href="light.html">Adjust</a> with <strong>Brightness</strong> (the middle tone) or <strong>Exposure</strong> (everything lighter or darker): black and white stay fixed.</li>
 </ol>
 <h2>Clearing</h2>
-<p>At the bottom are the same clear buttons as on <a href="frame.html">Frame</a>: <strong>Clear the settings of this picture</strong> and <strong>Clear the settings of the whole film</strong>, with a question first and undo.</p>
+<p>At the bottom are <strong>Clear the settings of this picture</strong> and <strong>Clear the settings of the whole film</strong>; they are on this tab only. You are asked first, and afterwards you can undo the clearing. Everything goes back to its beginning values: all sliders in the middle, at 0. For a whole film the film base goes too; what the film is (camera, film...) stays. Before a whole film is cleared, a copy of the two files is made in the folder.</p>
 <div class="pager"><a href="frame.html">&larr; Frame</a><a href="light.html">Adjust &rarr;</a></div>
 </main>
 <footer class="bot"><div class="in">BWConvert: this help belongs to the version of the program you opened it from.</div></footer>
