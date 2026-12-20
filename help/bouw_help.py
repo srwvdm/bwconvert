@@ -21,7 +21,7 @@ TEXT = {
   "index_lead": "BWConvert maakt zwart-witfoto's van gescande negatieven en van digitale opnames. Hier staat per tabblad wat je ermee doet, in de volgorde waarin je een negatief afwerkt.",
   "index_order": "De tabbladen, in werkvolgorde",
   "index_more": "Eerst lezen",
-  "index_note": "De tabbladen staan bovenin het venster in dezelfde volgorde. Rechtsboven in het venster opent **Help** deze pagina; de toets **F1** opent de uitleg van het tabblad waar je bent.",
+  "index_note": "De tabbladen staan bovenin het venster in dezelfde volgorde (je kiest ze ook met **Ctrl + 1** tot en met **Ctrl + 9**). Rechtsboven in het venster opent **Help** deze pagina; de toets **F1** opent de uitleg van het tabblad waar je bent.",
   "foot": "BWConvert, de hulp hoort bij de versie van het programma waarmee je hem opende.",
 },
 "en": {
@@ -30,7 +30,7 @@ TEXT = {
   "index_lead": "BWConvert makes black-and-white pictures from scanned negatives and from digital photos. Here is what you do on each tab, in the order in which you finish a negative.",
   "index_order": "The tabs, in the order of work",
   "index_more": "Read first",
-  "index_note": "The tabs are at the top of the window in the same order. **Help**, top right in the window, opens these pages; the key **F1** opens the explanation of the tab you are on.",
+  "index_note": "The tabs are at the top of the window in the same order (you also choose them with **Ctrl + 1** to **Ctrl + 9**). **Help**, top right in the window, opens these pages; the key **F1** opens the explanation of the tab you are on.",
   "foot": "BWConvert: this help belongs to the version of the program you opened it from.",
 },
 }
@@ -60,7 +60,7 @@ De tabbladen bovenin staan in de volgorde waarin je een negatief afwerkt:
 - [[burn-dodge|Burn & Dodge]]: delen van het beeld lichter of donkerder maken.
 - [[copy|Kopiëren]]: instellingen naar de rest van de film.
 - [[export|Export]]: PSD, TIFF, DNG of JPG schrijven.
-- [[settings|Instellingen]]: taal en kleur.
+- [[settings|Instellingen]]: taal, kleur en het Loupedeck+.
 
 ## Hulp
 
@@ -79,7 +79,7 @@ Alles wat je instelt wordt vanzelf bewaard, per negatief, in `negconvert-instell
 ## Onder het beeld
 
 - **Zones**: *Uit*, *Kleur*, *Grijs* of *Raster* laat zien in welke zone (0 zwart tot X wit, V is middengrijs) elk deel van het beeld valt.
-- **Clipping**: *Hoge lichten (wit)* tekent zuiver wit rood op het beeld, *Schaduwen (zwart)* zuiver zwart blauw. Op de knoppen staat het aandeel van het beeld; de toets **J** zet beide aan of uit. Kies *Conversie* of *Beeld* om te zien waar de conversie zelf afknipt, of het eindresultaat.
+- **Clipping**: *Hoge lichten (wit)* tekent zuiver wit rood op het beeld, *Schaduwen (zwart)* zuiver zwart blauw. Op de knoppen staat het aandeel van het beeld; **Ctrl + J** zet beide aan of uit. Kies *Conversie* of *Beeld* om te zien waar de conversie zelf afknipt, of het eindresultaat.
 
 ## Opdrachtregel
 
@@ -106,7 +106,7 @@ The tabs at the top are in the order in which you finish a negative:
 - [[burn-dodge|Burn & Dodge]]: making parts of the picture lighter or darker.
 - [[copy|Copy]]: settings to the rest of the film.
 - [[export|Export]]: writing PSD, TIFF, DNG or JPG.
-- [[settings|Settings]]: language and color.
+- [[settings|Settings]]: language, color and the Loupedeck+.
 
 ## Help
 
@@ -125,7 +125,7 @@ Everything you set is kept by itself, per negative, in `negconvert-instellingen.
 ## Under the picture
 
 - **Zones**: *Off*, *Color*, *Grey* or *Grid* shows in which zone (0 black to X white, V is middle grey) every part of the picture falls.
-- **Clipping**: *Highlights (white)* draws pure white in red on the picture, *Shadows (black)* pure black in blue. The buttons show the share of the picture; the key **J** switches both on or off. Choose *Conversion* or *Picture* to see where the conversion itself clips, or the end result.
+- **Clipping**: *Highlights (white)* draws pure white in red on the picture, *Shadows (black)* pure black in blue. The buttons show the share of the picture; **Ctrl + J** switches both on or off. Choose *Conversion* or *Picture* to see where the conversion itself clips, or the end result.
 
 ## Command line
 
@@ -198,7 +198,7 @@ PAGES["frame"] = {
 "body": """
 ## Kader
 
-- **Uitsnede** toont het resultaat; **Hele scan (kader aanpassen)** toont de hele scan met het gevonden kader als oranje rechthoek. Sleep binnenin om het te verplaatsen, een rand of hoek om het groter of kleiner te maken. Het kader wordt zelf gevonden (de filmrand of de opening van de houder); je past het alleen aan als het niet klopt.
+- **Uitsnede** toont het resultaat; **Hele scan (kader aanpassen)** toont de hele scan met het gevonden kader als oranje rechthoek. Sleep binnenin om het te verplaatsen, een rand of hoek om het groter of kleiner te maken. Is hieronder een **Formaat** gekozen, dan blijft de vorm van het kader (6x7 blijft 4:5) terwijl je het groter of kleiner maakt. Het kader wordt zelf gevonden (de filmrand of de opening van de houder); je past het alleen aan als het niet klopt.
 - **Formaat** is het filmformaat van de film (hetzelfde veld als op [[film|Film]]). Eronder staat welke vorm het gevonden kader heeft en op welk formaat dat lijkt.
 - **Kanteling (graden)** zet het kader recht. Wat je met de hand wijzigt, wordt een eigen kader van dit negatief.
 - **Kader opnieuw automatisch bepalen** haalt een kader dat je zelf maakte weg en zoekt het opnieuw; **Mijn kader terugzetten** brengt het terug.
@@ -233,17 +233,13 @@ Het licht van een lichtbak is nooit helemaal gelijk, en een lens laat aan de ran
 - Alleen het verlichte deel van de foto telt (de opening van de houder; de houder zelf is donker). Stof op de sensor en de korrel van de lichtbak worden gladgemaakt en niet gecorrigeerd.
 - Een lichtveld past bij scans van dezelfde camera met dezelfde beeldvorm. Een andere camera of een staande opname wordt geweigerd, met de reden onderin het beeld; een andere lens of een ander diafragma geeft een waarschuwing.
 - Op de opdrachtregel: `bwconvert lichtveld maak FOTO`, `meet`, `lijst`, `toon` en `wis`, en `--lichtveld "NAAM"` bij het omzetten.
-
-## Wissen
-
-Onderaan staan **Instellingen van deze foto wissen** en **Instellingen van de hele film wissen**. Je krijgt eerst een vraag, en daarna kun je het wissen ongedaan maken. Alles gaat terug naar de beginwaarden: alle schuiven in het midden, op 0. Bij de hele film gaat ook de filmbasis weg; wat de film is (camera, film...) blijft. Voor het wissen van een hele film komt er in de map een kopie van de twee bestanden.
 """, },
 "en": {"title": "Frame", "short": "The crop, mirroring and rotating, the scanning lens.",
 "lead": "Here you decide which part of the scan is the picture and how it sits, and you remove the errors of the scanning lens. The frame belongs to one negative.",
 "body": """
 ## Frame
 
-- **Crop** shows the result; **Whole scan (adjust frame)** shows the whole scan with the frame found as an orange rectangle. Drag inside it to move it, an edge or corner to make it bigger or smaller. The frame is found by itself (the film edge or the opening of the holder); you only adjust it when it is wrong.
+- **Crop** shows the result; **Whole scan (adjust frame)** shows the whole scan with the frame found as an orange rectangle. Drag inside it to move it, an edge or corner to make it bigger or smaller. When a **Format** is chosen below, the frame keeps its shape (6x7 stays 4:5) while you size it. The frame is found by itself (the film edge or the opening of the holder); you only adjust it when it is wrong.
 - **Format** is the film format of the film (the same field as on [[film|Film]]). Under it is the shape of the frame that was found and which format that looks like.
 - **Tilt (degrees)** straightens the frame. What you change by hand becomes a frame of its own for this negative.
 - **Find the frame again automatically** takes away a frame you made yourself and looks for it again; **Put my frame back** brings it back.
@@ -278,10 +274,6 @@ The light of a light box is never perfectly even, and a lens lets a little less 
 - Only the lit part of the photo counts (the opening of the holder; the holder itself is dark). Dust on the sensor and the grain of the light box are smoothed away and not corrected.
 - A light field fits scans from the same camera with the same shape of picture. Another camera or a portrait shot is refused, with the reason at the bottom of the picture; another lens or aperture gives a warning.
 - On the command line: `bwconvert lichtveld maak PHOTO`, `meet`, `lijst`, `toon` and `wis`, and `--lichtveld "NAME"` when converting.
-
-## Clearing
-
-At the bottom are **Clear the settings of this picture** and **Clear the settings of the whole film**. You are asked first, and afterwards you can undo the clearing. Everything goes back to its beginning values: all sliders in the middle, at 0. For a whole film the film base goes too; what the film is (camera, film...) stays. Before a whole film is cleared, a copy of the two files is made in the folder.
 """, },
 }
 
@@ -299,7 +291,7 @@ PAGES["conversion"] = {
 De filmbasis is de blanke film, het onbelichte negatief, zoals dat tussen twee foto's of langs de rand ligt. Dat is het zwart van de conversie, en het is voor een hele film hetzelfde.
 
 - Het programma zoekt per negatief zelf een stuk blanke film (filmrand of houderopening). Lukt dat niet, dan neemt het het dunste deel van het beeld zelf, en dat is niet de filmbasis; het venster waarschuwt daarvoor.
-- Beter is het zelf te kiezen: **Kies filmbasis in de scan** opent de hele scan. Sleep een kader over een stuk blanke film (tussen twee foto's, langs de rand). Daarna kies je **Voor de hele film**, **Alleen dit negatief** of **Verwerpen**.
+- Beter is het zelf te kiezen: **Kies filmbasis in de scan** opent de hele scan (de knop heet dan **Stop met kiezen**). Sleep een kader over een stuk blanke film (tussen twee foto's, langs de rand). Daarna kies je **Voor de hele film**, **Alleen dit negatief** of **Verwerpen**.
 - **Filmbasis van de film wissen** haalt hem weg; **Dit negatief terug naar de film** laat een negatief weer de filmbasis van de film gebruiken.
 - **Zwart-wit film: kanalen gelijktrekken op de filmbasis** (standaard aan, onder *Voor de conversie (meting)*; `--geenmono` zet het uit): zilver is grijs, dus na aftrek van de filmbasis laten rood, groen en blauw hetzelfde beeld zien. Het programma schat hun verhouding uit het beeld en maakt de kanalen gelijk. Zo is het beeld ook in kleur zuiver neutraal (er is geen kleurtemperatuur te kiezen) en rustiger: ongeveer 11 % minder ruis dan met alleen de helderheid van de ruwe waarden. Zet het uit voor kleurenfilm.
 - **Controle van de scanbelichting**: onder de filmbasis staat hoe ver de filmbasis van de volle schaal van de sensor ligt (doel 85 %) en wat je kunt veranderen in derde stops en in stappen van je camera, met de winst in ruis. Op de opdrachtregel: `bwconvert scancontrole BESTAND|MAP`.
@@ -325,7 +317,7 @@ De knop **Hele film instellen: gradatie en helderheid** staat er zodra de filmba
 
 ## Wissen
 
-Onderaan staan dezelfde wisknoppen als op [[frame|Kader]]: **Instellingen van deze foto wissen** en **Instellingen van de hele film wissen**, met een vraag vooraf en ongedaan maken.
+Onderaan staan **Instellingen van deze foto wissen** en **Instellingen van de hele film wissen**; ze staan alleen op dit tabblad. Je krijgt eerst een vraag, en daarna kun je het wissen ongedaan maken. Alles gaat terug naar de beginwaarden: alle schuiven in het midden, op 0. Bij de hele film gaat ook de filmbasis weg; wat de film is (camera, film...) blijft. Voor het wissen van een hele film komt er in de map een kopie van de twee bestanden.
 """, },
 "en": {"title": "Conversion", "short": "Border buffer, film base, and grade and brightness for the whole film.",
 "lead": "Here you decide how the scan is converted: what is black (the film base), which part of the picture counts, and you let the program propose grade and brightness for the whole film.",
@@ -339,7 +331,7 @@ Onderaan staan dezelfde wisknoppen als op [[frame|Kader]]: **Instellingen van de
 The film base is the clear film, the unexposed negative, as it lies between two pictures or along the edge. That is the black of the conversion, and it is the same for a whole film.
 
 - For each negative the program looks for a piece of clear film itself (film edge or holder opening). If that fails it takes the thinnest part of the picture itself, and that is not the film base; the window warns about it.
-- It is better to choose it yourself: **Pick the film base on the scan** opens the whole scan. Drag a frame over a piece of clear film (between two pictures, along the edge). Then choose **For the whole film**, **This negative only** or **Discard**.
+- It is better to choose it yourself: **Pick the film base on the scan** opens the whole scan (the button is then called **Stop picking**). Drag a frame over a piece of clear film (between two pictures, along the edge). Then choose **For the whole film**, **This negative only** or **Discard**.
 - **Clear the film's base** takes it away; **Back to the film's for this negative** lets a negative use the film base of the film again.
 - **Black and white film: make the channels agree on the film base** (on by default, under *Before the conversion (measuring)*; `--geenmono` turns it off): silver is grey, so once the film base is taken away, red, green and blue show the same picture. The program estimates their ratio from the picture and makes the channels equal. The picture is then exactly neutral in color too (there is no color temperature to choose) and quieter: about 11 % less noise than with the brightness of the raw values alone. Turn it off for color film.
 - **Check of the scan exposure**: under the film base it shows how far the film base is from the sensor's full scale (target 85 %) and what you can change, in thirds of a stop and in steps of your camera, with the gain in noise. On the command line: `bwconvert scancontrole FILE|FOLDER`.
@@ -365,7 +357,7 @@ The button **Set the whole film: grade and brightness** is there as soon as the 
 
 ## Clearing
 
-At the bottom are the same clear buttons as on [[frame|Frame]]: **Clear the settings of this picture** and **Clear the settings of the whole film**, with a question first and undo.
+At the bottom are **Clear the settings of this picture** and **Clear the settings of the whole film**; they are on this tab only. You are asked first, and afterwards you can undo the clearing. Everything goes back to its beginning values: all sliders in the middle, at 0. For a whole film the film base goes too; what the film is (camera, film...) stays. Before a whole film is cleared, a copy of the two files is made in the folder.
 """, },
 }
 
@@ -398,7 +390,7 @@ Dit blok staat er alleen in een map die op [[film|Film]] op **Digitaal** staat.
 - **McCullin**: een knop naast Salgado. Het hele beeld wordt veel donkerder, zoals in *The Landscape* van Don McCullin: middengrijs zakt van ongeveer 120 naar 66 (bij Salgado naar 98) en alleen de kleine lichten blijven helder. De looks sluiten elkaar uit: een klik op een andere zet de eerste uit. Met **Sterkte van McCullin** neem je minder.
 - **Adams**: een knop naast McCullin. De afdruk van Ansel Adams, die bijna elke foto over het hele beeld dodgede en brandde: een zachte S-curve, de schaduwen geopend, grote lichte vlakken vastgehouden, de lucht ingebrand vanaf de bovenkant, de randen ingebrand en meer lokaal contrast. Bij een foto zonder lucht bovenin gebruik je hem niet of brand je met de hand. Met **Sterkte van Adams** neem je minder.
 - **Zwartniveau voor de printer** (donkerste waarde, 0 tot 40 van 255): het donkerste van het beeld ligt op dit niveau in plaats van op zuiver zwart, voor een printer die de donkerste tonen als één zwart afdrukt. Standaard 0.
-- **Meer toon-instellingen**: Lichten, Witten, Zwarten, Lab Glow, Lab Fade, Soft Highs en Soft Lows.
+- **Lichten, Witten, Zwarten, Lab Glow, Lab Fade, Soft Highs en Soft Lows**: gewone schuiven, altijd zichtbaar, direct onder het zwartniveau (Lichten het eerst).
 
 ## Zones
 
@@ -453,7 +445,7 @@ This block is only there in a folder that is set to **Digital** on [[film|Film]]
 - **McCullin**: a button next to Salgado. The whole picture gets much darker, as in Don McCullin's *The Landscape*: middle grey drops from about 120 to 66 (Salgado: 98) and only the small lights stay bright. The looks exclude each other: a click on another one turns the first off. **Strength of McCullin** gives less of it.
 - **Adams**: a button next to McCullin. Ansel Adams' print, which dodged and burnt nearly every picture all over: a gentle S-curve, the shadows opened, large light areas held back, the sky burnt in from the top, the edges burnt in and more local contrast. For a picture without sky at the top, do not use it, or burn by hand. **Strength of Adams** gives less of it.
 - **Black level for the printer** (darkest value, 0 to 40 out of 255): the darkest part of the picture lies at this level instead of pure black, for a printer that prints the darkest tones as one black. Default 0.
-- **More tone settings**: Lights, Whites, Blacks, Lab Glow, Lab Fade, Soft Highs and Soft Lows.
+- **Lights, Whites, Blacks, Lab Glow, Lab Fade, Soft Highs and Soft Lows**: plain sliders, always visible, directly under the black level (Lights first).
 
 ## Zones
 
@@ -503,7 +495,7 @@ Klik op stof om het te herstellen. Wil je een haar of kras weghalen, houd dan de
 
 ## Bediening
 
-- Het **muiswiel** maakt het rondje groter of kleiner (ook de toetsen `[` en `]` boven het beeld); **Ctrl + wiel** zoomt.
+- Het **muiswiel** maakt het rondje groter of kleiner (ook **Ctrl + [** en **Ctrl + ]** boven het beeld); **Ctrl + wiel** zoomt.
 - Het beeld verschuiven kan met **Ctrl + slepen**, de rechter of de middelste muisknop; gewoon slepen trekt een lijn.
 - **Rechtsklik** haalt een plekje weg, **Delete** het gekozen plekje, **Escape** laat het gekozen plekje los en **Ctrl + Z** haalt weg wat je laatst toevoegde (een klik of een hele lijn).
 
@@ -540,7 +532,7 @@ Click on dust to repair it. To remove a hair or scratch, hold the mouse button d
 
 ## Controls
 
-- The **mouse wheel** makes the circle bigger or smaller (also the keys `[` and `]` over the picture); **Ctrl + wheel** zooms.
+- The **mouse wheel** makes the circle bigger or smaller (also **Ctrl + [** and **Ctrl + ]** over the picture); **Ctrl + wheel** zooms.
 - You can move the picture with **Ctrl + drag**, the right or the middle mouse button; plain dragging draws a line.
 - **Right click** removes a spot, **Delete** the chosen spot, **Escape** lets the chosen spot go and **Ctrl + Z** takes away what you added last (a click or a whole line).
 
@@ -570,9 +562,9 @@ PAGES["burn-dodge"] = {
 
 - **Nieuwe selectie** begint een selectie. Elke selectie heeft het gereedschap **Lijn (omsluiten)**: teken met de muis om het gebied heen; waar lijnen elkaar kruisen, of dicht bij elkaar of bij hun eigen begin komen, is het omsloten gebied de selectie.
 - Of kies **Kwast (verven)**: je verft over het beeld, zoals je in het masker van Photoshop of GIMP verft. Wat je verft komt in de selectie, zacht uitlopend aan de rand en zonder lijnen: je ziet het meteen op het beeld zoals het wordt. **Kwastgrootte** loopt van 10 tot 1000 pixels van de scan (toets **[** en **]**), **Hardheid** bepaalt hoeveel van de kwast vol is en hoe zacht hij daarbuiten uitloopt, en **Dekking** is wat één keer over een plek gaan geeft. Elke keer dat je er weer over gaat bouwt voort op wat er al is: met 10 % dekking geeft de eerste keer 10 %, de tweede keer 19 %, en tien keer samen 65 %. Je hoeft de muisknop daarvoor niet los te laten: ga je in één streek heen en weer over dezelfde plek, dan telt elke keer mee. Een keer er langs, hoe langzaam ook, geeft niet meer dan de dekking, en een klein kringeltje binnen de kwast telt als één keer. De toetsen **1** t/m **0** zetten de dekking op 10 % t/m 100 %.
-- De pen **Toevoegen** (oranje) maakt de selectie, de pen **Verwijderen** (cyaan) haalt een gebied er weer uit; met de kwast haalt hij ook met de ingestelde dekking weg, dus 50 % maakt wat er staat half zo sterk. Shift of de toets **X** = tijdelijk de andere pen.
+- De pen **Toevoegen** (oranje) maakt de selectie, de pen **Verwijderen** (cyaan) haalt een gebied er weer uit; met de kwast haalt hij ook met de ingestelde dekking weg, dus 50 % maakt wat er staat half zo sterk. Shift of **Ctrl + E** = tijdelijk de andere pen.
 - **Laatste streek ongedaan** neemt het laatste terug; **Selectie leegmaken** haalt alles weg; **Selectie verwijderen** gooit de hele selectie weg.
-- Scrollen zoomt; de rechtermuisknop of Ctrl + slepen verschuift het beeld. **Selectie tonen (M)** (ook de toets **M**) zet de oranje vlek en lijnen op het beeld uit of aan, om te zien wat je wijzigingen doen.
+- Scrollen zoomt; de rechtermuisknop of Ctrl + slepen verschuift het beeld. **Selectie tonen (Ctrl+M)** (ook de toets **Ctrl + M**) zet de oranje vlek en lijnen op het beeld uit of aan, om te zien wat je wijzigingen doen.
 - **Lucht automatisch selecteren** zoekt het gladde gebied dat aan de bovenkant van het beeld hangt en maakt er een selectie van, die je daarna met de pennen kunt bijwerken. Het zoekt niets als er geen groot gebied aan de bovenkant hangt, of als het gladde gebied ook de onderkant vult (mist, een witte muur).
 
 ## De selectie bijwerken
@@ -599,9 +591,9 @@ De selecties staan per negatief in `negconvert-instellingen.json`; er wordt niet
 
 - **New selection** starts a selection. Every selection has the tool **Line (enclose)**: draw around the area with the mouse; where lines cross, or come close to each other or to their own start, the enclosed area is the selection.
 - Or choose **Brush (paint)**: you paint over the picture as you paint in the mask of Photoshop or GIMP. What you paint goes into the selection, fading out softly at the edge and without lines: you see it on the picture at once, as it will be. **Brush size** runs from 10 to 1000 pixels of the scan (keys **[** and **]**), **Hardness** sets how much of the brush is solid and how softly it fades out beyond that, and **Opacity** is what one pass over a spot gives. Every time you go over it again it builds on what is there: at 10 % opacity the first pass gives 10 %, the second 19 %, and ten passes together 65 %. You do not have to let go of the mouse button for that: going back and forth over the same spot in one stroke counts every time. One pass along it, however slowly, never gives more than the opacity, and a small wiggle within the brush counts as one pass. The keys **1** to **0** set the opacity to 10 % to 100 %.
-- The pen **Add** (orange) makes the selection, the pen **Remove** (cyan) takes an area out again; with the brush it takes away at the opacity that is set, so 50 % makes what is there half as strong. Shift or the key **X** = the other pen for a moment.
+- The pen **Add** (orange) makes the selection, the pen **Remove** (cyan) takes an area out again; with the brush it takes away at the opacity that is set, so 50 % makes what is there half as strong. Shift or **Ctrl + E** = the other pen for a moment.
 - **Undo last stroke** takes the last one back; **Clear selection** removes everything; **Delete selection** throws the whole selection away.
-- Scrolling zooms; the right mouse button or Ctrl + drag moves the picture. **Show selection (M)** (also the key **M**) switches the orange patch and lines on the picture off or on, to see what your changes do.
+- Scrolling zooms; the right mouse button or Ctrl + drag moves the picture. **Show selection (Ctrl+M)** (also the key **Ctrl + M**) switches the orange patch and lines on the picture off or on, to see what your changes do.
 - **Select the sky automatically** looks for the smooth area that hangs from the top of the picture and makes a selection of it, which you can then adjust with the pens. It finds nothing if no large area hangs from the top, or if the smooth area also fills the bottom (fog, a white wall).
 
 ## Adjusting the selection
@@ -735,19 +727,53 @@ Dust removal and sharpening are not in a contact sheet. On the command line: `bw
 
 # ------------------------------------------------------------------------------------------------------------------ Instellingen
 PAGES["settings"] = {
-"nl": {"title": "Instellingen", "short": "De taal van het venster.",
+"nl": {"title": "Instellingen", "short": "De taal van het venster en het Loupedeck+.",
 "lead": "De instellingen van het venster zelf, niet van een negatief of een film.",
 "body": """
 ## Taal / Language
 
 Kies **Nederlands** of **English**. De keuze geldt voor het venster en de meldingen (ook de regel onder het beeld en de laagnamen in een PSD die je dan maakt), gaat meteen in en wordt bewaard. Wat je zelf invult en bewaarde namen (zoals een selectie "Lucht") veranderen niet. De opdrachtregel blijft Nederlands. De Help opent in de taal van het venster.
+
+## Loupedeck+ (MIDI)
+
+Met een Loupedeck+ bedien je schuiven en knoppen van het programma. Het is een USB-MIDI-apparaat: er is geen stuurprogramma nodig, BWConvert leest zijn poort zelf. Zet het aan met **Het Loupedeck+ gebruiken om schuiven en knoppen te bedienen**. Het staat standaard uit, want maar één programma tegelijk kan die poort lezen (darktable bijvoorbeeld krijgt hem niet zolang dit aan staat); zet je het uit, dan laat BWConvert hem los. Eronder staat of het apparaat gevonden is.
+
+Alles koppel je hier, onder **Schuiven en knoppen koppelen**. Er staat een kopje per onderdeel (**Algemeen**, **Adjust**, **Kader**, **Conversie**, **Retouch**, **Burn & Dodge**, **Export**, **Kopiëren**) met daaronder alle schuiven en knoppen van dat tabblad, elk met een eigen knop **koppelen**. Klik erop en draai aan een draaiknop (bij een schuif) of druk op een toets (bij een knop; een draaiknop indrukken telt ook). Het nummer staat er dan bij; **wis** haalt de koppeling weg en Esc stopt het wachten. Bij de schuiven in het venster zelf staat niets. **Een koppeling geldt alleen op het tabblad van zijn kopje** (bij **Algemeen**: op elk tabblad), dus dezelfde draaiknop of toets kan op elk tabblad iets anders doen en een kleine controller met weinig knoppen is genoeg. Een toets onder Algemeen, zoals Vorig en Volgend negatief, werkt overal, behalve op een tabblad dat diezelfde toets zelf heeft gekoppeld. De koppelingen staan in `~/.config/negconvert/midi.txt` en gelden voor alle films.
+
+Een stap van een draaiknop is een honderdste van het bereik van de schuif; de gradatie springt per drie stappen. De draaiknop indrukken zet de schuif terug op zijn beginwaarde (net als een rechtsklik op de schuif). Het beeld volgt snel terwijl je draait en wordt scherp als je ophoudt. Staat een knop verkeerd om, kies dan **Draairichting omkeren**; **Alle koppelingen wissen** maakt de lijst leeg.
+
+Een toets doet wat een klik op de knop doet, ook bij een vinkje of een keuze. Er staan onder meer Vorig en Volgend negatief, het Vergrootglas, de negen tabbladen, Map openen…, Help, de knoppen Zones en Clipping onder het beeld, het draaien en spiegelen bij Kader, de plekjes en voorstellen bij Retouch, de selecties en de kwast bij Burn & Dodge en het omzetten bij Export. Voor het zoomen van het hele beeld koppel je een draaiknop: draaien zoomt, indrukken zet het hele beeld weer in beeld. Een knop reageert alleen als je hem op dat moment ziet; het vergrootglas hoort bij Adjust en brengt je vanaf een ander tabblad daarheen.
+
+**Toetsen van het toetsenbord.** Ook de toetsen van het gewone toetsenbord kun je koppelen, zonder Loupedeck. Zet het vinkje **Toetsen van het toetsenbord aan knoppen en schuiven koppelen** aan (standaard uit). Dan staat in de lijst bij elke knop naast *koppelen* een tweede knop **+ toetsenbord**: klik erop en druk op een letter, een cijfer of F1 tot F12. Zo koppel je bijvoorbeeld Help aan F1. Een toets van het toetsenbord doet wat een klik op de knop doet en hoort bij het tabblad van zijn kopje. Je kunt elke letter, elk cijfer en F1 tot F12 nemen. De eigen sneltoetsen van het programma gaan allemaal met **Ctrl** (zoals Ctrl + J), dus een losse toets is altijd vrij voor een koppeling; Ctrl + X, C en V blijven knippen, kopiëren en plakken. Alleen **F1** (de uitleg van het tabblad waar je bent) is een losse toets: koppel je hem zelf aan iets, dan doet F1 dat op het tabblad waar de koppeling geldt. Er gebeurt niets terwijl je in een tekstveld typt.
+
+**Een toets vasthouden en draaien.** Met een toets die je vasthoudt verander je met een draaiknop **of het muiswiel** één schuif of één zone (een toets en een muis zijn genoeg, ook zonder Loupedeck); zonder toets doet de draaiknop wat er op het tabblad aan gekoppeld is. Zo is een controller met weinig draaiknoppen genoeg. De toets mag een toets van het toetsenbord zijn (B voor Blacks, H voor Lichten: handig als de knoppen van je controller geen tekst hebben) of van het Loupedeck. Onder het kopje **Toets vasthouden en draaien (de zones en elke schuif)** koppel je bovenaan de draaiknop daarvoor (een draaiknop die al ergens anders aan gekoppeld is mag, die koppeling blijft staan; kies je er geen, dan doet elke draaiknop mee) en daaronder elf toetsen voor de zones 0 tot en met X. Bij **elke schuif** staat naast *koppelen* een knop **+ toets vasthouden**: druk daarop en dan op een toets. Houd de toets vast en draai: dan verandert alleen die schuif (de naam kleurt), bij de zones is het cijfer van de zone onderstreept, en het beeld laat de zone in kleur zien zodra je er **Shift** bij indrukt: zonder Shift zie je de foto veranderen terwijl je draait. De draaiknop indrukken terwijl je de toets vasthoudt zet de schuif of zone terug op de beginwaarde. Een toets hoort bij het tabblad van zijn schuif. De zones werken op Adjust en bij de selecties van Burn & Dodge, als de sectie Zones open staat.
+
+De toets **F1** op het toetsenbord opent de uitleg van het tabblad waar je bent, en onder Algemeen kun je **Help van dit tabblad** aan een toets van het Loupedeck of het toetsenbord koppelen. **Help** doet de startpagina.
+**Help** doet de startpagina.
 """, },
-"en": {"title": "Settings", "short": "The language of the window.",
+"en": {"title": "Settings", "short": "The language of the window and the Loupedeck+.",
 "lead": "The settings of the window itself, not of a negative or a film.",
 "body": """
 ## Language / Taal
 
 Choose **Nederlands** or **English**. The choice holds for the window and its messages (also the line under the picture and the layer names in a PSD you make then), takes effect at once and is kept. What you fill in yourself and saved names (such as a selection "Sky") do not change. The command line stays Dutch. Help opens in the language of the window.
+
+## Loupedeck+ (MIDI)
+
+With a Loupedeck+ you operate sliders and buttons of the program. It is a USB MIDI device: no driver is needed, BWConvert reads its port itself. Switch it on with **Use the Loupedeck+ to operate sliders and buttons**. It is off by default, because only one program at a time can read that port (darktable does not get it while this is on); switch it off and BWConvert lets it go. Below it you see whether the device was found.
+
+You couple everything here, under **Couple sliders and buttons**. There is a heading per part (**General**, **Adjust**, **Frame**, **Conversion**, **Retouch**, **Burn & Dodge**, **Export**, **Copy**) with below it all sliders and buttons of that tab, each with a **couple** button of its own. Click it and turn a dial (for a slider) or press a key (for a button; pressing a dial counts too). The number is then shown; **clear** removes the coupling and Esc stops waiting. The sliders in the window itself have nothing by them. **A coupling works on the tab of its heading only** (under **General**: on every tab), so the same dial or key can do something else on every tab and a small controller with few keys is enough. A key under General, such as Previous and Next negative, works everywhere, except on a tab that has coupled that same key itself. The couplings are kept in `~/.config/negconvert/midi.txt` and hold for all films.
+
+One step of a dial is a hundredth of the range of the slider; the grade jumps one grade per three steps. Pressing the dial sets the slider back to its start (as a right click on the slider does). The picture follows quickly while you turn and becomes sharp when you stop. If a dial works the wrong way round, choose **Reverse the direction of the dials**; **Clear all couplings** empties the list.
+
+A key does what a click on the button does, also for a tick box or a choice. Among them are Previous and Next negative, the Loupe, the nine tabs, Open folder…, Help, the Zones and Clipping buttons under the picture, rotating and mirroring on Frame, the spots and proposals on Retouch, the selections and the brush on Burn & Dodge and converting on Export. For the zoom of the whole picture you couple a dial: turning zooms, pressing shows the whole picture again. A button only responds when you can see it at that moment; the loupe belongs to Adjust and takes you there from another tab.
+
+**Keys of the keyboard.** The keys of the ordinary keyboard can be coupled too, without a Loupedeck. Switch on the tick **Couple keys of the keyboard to buttons and sliders** (off by default). The list then has by every button, next to *couple*, a second button **+ keyboard**: click it and press a letter, a digit or F1 to F12. This is how you couple Help to F1, for example. A key of the keyboard does what a click on the button does and belongs to the tab of its heading. You can take any letter, any digit and F1 to F12. The own shortcuts of the program all use **Ctrl** (such as Ctrl + J), so a key on its own is always free for a coupling; Ctrl + X, C and V stay cut, copy and paste. Only **F1** (the explanation of the tab you are on) is a key on its own: if you couple it to something yourself, F1 does that on the tab where the coupling works. Nothing happens while you type in a text field.
+
+**Hold a key and turn.** With a key that you hold, a dial **or the mouse wheel** changes one slider or one zone (a key and a mouse are enough, with or without a Loupedeck); without a key the dial does what is coupled to it on the tab. A controller with few dials is then enough. The key can be a key of the keyboard (B for Blacks, H for Lights: useful when the buttons of your controller have no text) or of the Loupedeck. Under the heading **Hold a key and turn (the zones and every slider)** you couple the dial for it at the top (a dial that is coupled elsewhere already may be used, that coupling stays; choose none and any dial takes part) and below it eleven keys for the zones 0 to X. At **every slider**, next to *couple*, is a button **+ key to hold**: click it and press a key. Hold the key and turn: only that slider changes (its name is coloured), and for the zones the number of the zone is underlined, and the picture shows the zone in colour as soon as you press **Shift** as well: without Shift you see the photo change while you turn. Pressing the dial while you hold the key sets the slider or zone back to its start. A key belongs to the tab of its slider. The zones work on Adjust and on the selections of Burn & Dodge, when the Zones section is open.
+
+The key **F1** on the keyboard opens the explanation of the tab you are on, and under General you can couple **Help of this tab** to a key of the Loupedeck or the keyboard. **Help** gives the start page.
+**Help** gives the start page.
 """, },
 }
 

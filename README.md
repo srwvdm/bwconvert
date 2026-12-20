@@ -77,6 +77,22 @@ bwconvert-gui ~/film/roll_1      # the window, with a folder
 The manual is [docs/handleiding.md](docs/handleiding.md) (Dutch, long); the explanation per tab is in the program (Help, or F1)
 and in [`help/`](help). To change the help text, edit `help/bouw_help.py` and run it.
 
+### Loupedeck+ and keyboard couplings
+
+Sliders and buttons can be coupled to the dials and keys of a **Loupedeck+**, or to keys of the keyboard, by learning: on the *Settings* page
+click *couple* by a slider or button and turn the dial, press the key. A held key with a dial (or the mouse wheel) moves one slider or zone.
+The couplings are saved in `~/.config/negconvert/midi.txt`, a plain text file; copy it to take them to another computer (the dial and key
+numbers are the Loupedeck's own, so they stay valid). Details: the section on the Loupedeck+ in [docs/handleiding.md](docs/handleiding.md).
+
+- **The Loupedeck+ itself works on Linux only, and so far only on the machine it was made on.** The Loupedeck+ is a USB MIDI device: the
+  program finds its sound card in `/proc/asound/cards` and reads the raw MIDI port `/dev/snd/midiC<n>D0` itself, without a driver or a
+  library. On another Linux computer it should work as long as the device shows up there with "Loupedeck" in its name, your user may read the
+  port (the `audio` group, if the desktop does not arrange it) and no other program holds the port (only one can read it at a time).
+  On Windows and macOS the Loupedeck is not found. It has not been tried on a second computer yet. Only a device with "Loupedeck" in its
+  name is recognised; other MIDI controllers are not supported yet.
+- **Keyboard keys and the mouse wheel need no device** and are not tied to Linux, but the program as a whole is only tested on Linux.
+- Every shortcut of the program uses **Ctrl** (Ctrl+1 to 9 for the tabs, Ctrl+J, Ctrl+M, Ctrl+E, Ctrl+[ and Ctrl+]), so a key on its own is free for a coupling.
+
 ## License
 
 Licensed under either of
@@ -168,6 +184,23 @@ bwconvert-gui ~/film/rol_1       # het venster, met een map
 
 De handleiding is [docs/handleiding.md](docs/handleiding.md) (Nederlands, uitgebreid); de uitleg per tabblad staat in het programma
 (Help, of F1) en in [`help/`](help). Wil je de helptekst veranderen, pas dan `help/bouw_help.py` aan en draai het.
+
+### Loupedeck+ en toetsenbord koppelen
+
+Schuiven en knoppen kun je koppelen aan de draaiknoppen en toetsen van een **Loupedeck+**, of aan toetsen van het toetsenbord, door te leren: klik
+op het tabblad *Instellingen* bij een schuif of knop op *koppelen* en draai aan de knop, druk op de toets. Een toets vasthouden en dan een
+draaiknop (of het muiswiel) verandert één schuif of zone. De koppelingen staan in `~/.config/negconvert/midi.txt`, een gewoon tekstbestand; kopieer
+het om ze mee te nemen naar een andere computer (de nummers van draaiknoppen en toetsen zijn die van het Loupedeck zelf, dus ze blijven kloppen).
+Meer: de sectie over het Loupedeck+ in [docs/handleiding.md](docs/handleiding.md).
+
+- **Het Loupedeck+ zelf werkt alleen op Linux, en tot nu toe alleen op de computer waar het is gemaakt.** Het Loupedeck+ is een USB-MIDI-apparaat:
+  het programma zoekt zijn geluidskaart in `/proc/asound/cards` en leest de ruwe MIDI-poort `/dev/snd/midiC<n>D0` zelf, zonder stuurprogramma of
+  bibliotheek. Op een andere Linux-computer hoort het te werken zolang het apparaat daar met "Loupedeck" in zijn naam verschijnt, jouw gebruiker de
+  poort mag lezen (de groep `audio`, als het bureaublad dat niet regelt) en geen ander programma de poort vasthoudt (er kan er maar één tegelijk
+  lezen). Op Windows en macOS wordt het Loupedeck niet gevonden. Op een tweede computer is het nog niet geprobeerd. Alleen een apparaat met
+  "Loupedeck" in de naam wordt herkend; andere MIDI-controllers worden nog niet ondersteund.
+- **Toetsen van het toetsenbord en het muiswiel hebben geen apparaat nodig** en zijn niet aan Linux gebonden, maar het programma als geheel is alleen op Linux getest.
+- Elke sneltoets van het programma gebruikt **Ctrl** (Ctrl+1 tot 9 voor de tabbladen, Ctrl+J, Ctrl+M, Ctrl+E, Ctrl+[ en Ctrl+]), zodat een toets op zichzelf vrij is voor een koppeling.
 
 ## Licentie
 

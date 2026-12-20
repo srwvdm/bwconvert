@@ -289,17 +289,31 @@ impl Print {
         // from here on as the engine does it after its levels
         let white_gain = (finite(params.whites, 0.0).clamp(-50.0, 50.0) / 100.0).exp2();
         let black_point = finite(params.blacks, 0.0).clamp(-50.0, 50.0) / 100.0 * 0.2;
-        let gamma = (-finite(params.brightness, 0.0).clamp(-MAX_BRIGHTNESS, MAX_BRIGHTNESS) / 50.0).exp2() * params.tone.gamma();
+        // brightness is a power: 2^(-brightness / 50), and the profile has its own gamma
+        let bright = (-finite(params.brightness, 0.0).clamp(-MAX_BRIGHTNESS, MAX_BRIGHTNESS) / 50.0).exp2();
+        let tone_gamma = params.tone.gamma();
         let (curve, toning) = (Curve::new(params), Toning::new(params));
         let plain = curve.is_identity() && toning.is_identity;
-        let table = (0..=steps).map(|i| {
-            // a stop of exposure counts as a stop less density (plus: lighter)
-            let mut density = LOW + (HIGH - LOW) * i as f32 / steps as f32 + stops;
+        // the picture value of a negative density, before brightness (a stop of exposure counts as a stop less density: plus is lighter)
+        let before = |x: f32| -> f32 {
+            let mut density = x + stops;
             if let Some(s) = shoulder { density = s.apply(density); }
             let printed = cut(paper(density));
             let mut v = ends.map_or(printed, |(black, white)| (printed - black) / (white - black)).clamp(0.0, 1.0) * white_gain;
             if black_point > 0.0 { v = black_point + v * (1.0 - black_point); } else if black_point < 0.0 { v = (v + black_point) / (1.0 + black_point); }
-            let v = v.clamp(0.0, 1.0).powf(gamma);
+            v.clamp(0.0, 1.0).powf(tone_gamma)
+        };
+        // With the ends fixed the print runs from black (0) to white (1), and a power leaves those where they are. Without them the print runs from
+        // what the paper gives for the thinnest to what it gives for the densest part of the negative (with the exposure that is set), and a power on
+        // 0..1 would move both ends, as exposure does: so the power is taken round those two values, and brightness curves the tones in between only.
+        let pivot = (!pin).then(|| (before(d.thin), before(d.dense))).filter(|(low, high)| high - low > 0.02);
+        let table = (0..=steps).map(|i| {
+            let v = before(LOW + (HIGH - LOW) * i as f32 / steps as f32);
+            let v = match pivot {
+                // (below the thinnest end nothing of the negative is left: the value stays)
+                Some((low, high)) => if v > low { low + (high - low) * ((v - low) / (high - low)).powf(bright) } else { v },
+                None => v.powf(bright),
+            }.clamp(0.0, 1.0);
             if plain { v } else { luminance(toning.apply([curve.apply(srgb_encode(v)); 3]).map(srgb_decode)) }
         }).collect();
         Print { table, steps, film: density(film) }
@@ -513,6 +527,36 @@ mod tests {
                 let (p, plain) = (Print::new(grade, &d, white, black, &params(), [1.0; 3], false), print(grade));
                 let step = |p: &Print| (0..400).map(|i| { let x = -0.4 + i as f32 * 0.005; p.at(x + 0.005) - p.at(x) }).fold(0.0f32, f32::max);
                 assert!(step(&p) < 6.5 * step(&plain), "grade {name}, clips {white} {black}: {} against {}", step(&p), step(&plain));
+            }
+        }
+    }
+
+    #[test]
+    fn brightness_leaves_the_two_ends_of_the_negative_where_they_are_also_without_the_ends_fixed() {
+        // without the fixed ends the print runs from what the paper gives for the thinnest to what it gives for the densest part: a power on 0..1 moved both
+        // (as exposure does), and brightness has to curve the tones in between only, as it does on the other profiles
+        let d = Densities { thin: 0.0, dense: 1.1, thin_clip: 0.0, dense_clip: 1.1, anchor: None };
+        for (grade, name, _) in GRADES {
+            for exposure in [0.0f32, 1.0, -1.0] {
+                let make = |brightness: f32| Print::new(grade, &d, 0.0, 0.0, &Params { exposure, brightness, ..params() }, [1.0; 3], false);
+                let plain = make(0.0);
+                let (low, high) = (plain.at(d.thin), plain.at(d.dense));
+                if high - low < 0.05 { continue; }
+                for brightness in [-40.0f32, -15.0, 15.0, 40.0] {
+                    let bright = make(brightness);
+                    assert!((bright.at(d.thin) - low).abs() < 2e-3 && (bright.at(d.dense) - high).abs() < 2e-3,
+                        "grade {name}, exposure {exposure}, brightness {brightness}: ends {} {} against {low} {high}", bright.at(d.thin), bright.at(d.dense));
+                    // the tones in between move the way brightness says, and the order stays
+                    // (at the density where the plain print is half way between its ends)
+                    let middle = (0..=110).map(|i| i as f32 * 0.01).min_by(|a, b| (plain.at(*a) - (low + high) / 2.0).abs().total_cmp(&(plain.at(*b) - (low + high) / 2.0).abs())).unwrap();
+                    assert!((bright.at(middle) > plain.at(middle)) == (brightness > 0.0) && (bright.at(middle) - plain.at(middle)).abs() > 0.02 * (high - low),
+                        "grade {name}, exposure {exposure}, brightness {brightness}: {} against {}", bright.at(middle), plain.at(middle));
+                    let values: Vec<f32> = (0..=110).map(|i| bright.at(i as f32 * 0.01)).collect();
+                    assert!(values.windows(2).all(|w| w[1] >= w[0] - 1e-6), "grade {name}, exposure {exposure}, brightness {brightness}");
+                }
+                // and no brightness is what it always was
+                let again = make(0.0);
+                assert!((0..=110).all(|i| again.at(i as f32 * 0.01) == plain.at(i as f32 * 0.01)));
             }
         }
     }
