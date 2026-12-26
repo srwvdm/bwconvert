@@ -511,6 +511,24 @@ Zet `NEGDEBUG=1` om te zien hoe het kader gevonden wordt.
   `--geenlens` en `--geenkleurfout`.
 - Instellingen die eerder in een `negconvert-instellingen.json` zijn bewaard houden hun eigen waarden.
 
+## Sterren, verbergen en wissen (menu op de filmstrook)
+
+- **Rechtermuisknop op een negatief** in de filmstrook (onderin, op elk tabblad behalve Film en Instellingen) geeft een menu met drie dingen:
+  - **Sterren**: 0 tot en met 9; 0 is geen ster. Het getal staat als ★ in goud onder het plaatje. Met het gekozen negatief kan het ook met het toetsenbord:
+    **Alt + 0 tot en met 9**. Alt is gekozen omdat het nooit botst met de andere toetsen: Ctrl + 1 tot 9 zijn de tabbladen en een losse toets
+    is voor koppelingen (een koppeling aan een cijfer doet niets als Alt erbij zit). 1 tot 5 is gebruikelijk bij andere programma's, 1 tot 10 bij Amerikaanse; hier is het 0 tot 9, omdat dat
+    met de cijfertoetsen te doen is.
+  - **Verbergen**: het negatief staat niet meer in de balk en doet **nergens** meer aan mee: niet bij het volgende of vorige negatief, niet bij het omzetten van
+    de hele film, het contactvel, het meten van de hele film of het zoeken naar stof. Er wordt niets gewist. Zodra er verborgen negatieven zijn staat onder de balk een vinkje
+    **Verborgen negatieven tonen (n)**: dan staan ze gedimd achteraan, met het woord *verborgen*; ze zijn niet te kiezen, maar met de rechtermuisknop kies je **Weer tonen**.
+  - **Wissen van de schijf…**: het negatief echt wissen. Er komt eerst een vraag (Enter doet niets, Esc breekt af); het bestand gaat **niet naar de prullenbak**. Mee gaan het
+    `.xmp`-bestand ernaast (`neg_01.dng.xmp`), de instellingen en de scherpte die het programma ervan bewaarde, de sterren en de kleine plaatjes. Wat er al van gemaakt is
+    (PSD, TIFF, JPG in hun mappen) blijft staan. Niet tijdens het omzetten van een film.
+- De sterren en de verborgen negatieven staan in de map van de film, in `negconvert-beoordeling.json` (naam van het bestand, `sterren`, `verborgen`); een negatief zonder sterren en niet
+  verborgen staat er niet in, en een map zonder beoordelingen krijgt geen bestand.
+- Testhulpen: `NEGCONVERT_STRIPMENU=<nummer>` klikt met de rechtermuisknop op dat negatief van de balk, `NEGCONVERT_STRIPDO=stars:1:5,hide:0,showall,ask:2,delete:2` doet die dingen
+  (nummers tellen in de map, vanaf 0) en schrijft op stderr hoe de balk eruit ziet, en `NEGCONVERT_KEYS` kent nu ook `down alt+5`.
+
 ## Miniaturen (filmstrook)
 
 - Kleine JPEG's (260 px) staan in de map `thumbnails` naast de negatieven, als `naam.dng.jpg` (omgezet beeld) of
