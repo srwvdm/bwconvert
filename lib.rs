@@ -883,6 +883,69 @@ pub fn save_settings(dir: &Path, all: &std::collections::HashMap<String, Setting
     std::fs::write(&tmp, json).and_then(|_| std::fs::rename(&tmp, &target)).map_err(|e| trf!("instellingen opslaan mislukt: {e}", "saving the settings failed: {e}"))
 }
 
+/// The stars and the hidden negatives of a film, kept next to the negatives (`negconvert-beoordeling.json`), by file name.
+pub mod ratings {
+    use std::collections::BTreeMap;
+    use std::path::{Path, PathBuf};
+
+    /// The most stars a negative can get; 0 is none.
+    pub const MAX_STARS: u8 = 9;
+
+    /// What was said about one negative: its stars (0 to 9) and whether it is hidden from the strip.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+    #[serde(default)]
+    pub struct Mark {
+        #[serde(rename = "sterren")]
+        pub stars: u8,
+        #[serde(rename = "verborgen")]
+        pub hidden: bool,
+    }
+
+    impl Mark {
+        /// No stars and not hidden: nothing is kept of it.
+        pub fn is_plain(&self) -> bool { self.stars == 0 && !self.hidden }
+    }
+
+    pub fn file(dir: &Path) -> PathBuf { dir.join("negconvert-beoordeling.json") }
+
+    /// The marks in the text of a file; what is not understood is left out, and stars above the most are brought back to it.
+    pub fn from_json(bytes: &[u8]) -> BTreeMap<String, Mark> {
+        let Some(all) = serde_json::from_slice::<serde_json::Value>(bytes).ok().and_then(|v| v.get("negatieven").cloned()) else { return BTreeMap::new() };
+        let all: BTreeMap<String, Mark> = serde_json::from_value(all).unwrap_or_default();
+        all.into_iter().map(|(n, m)| (n, Mark { stars: m.stars.min(MAX_STARS), ..m })).filter(|(_, m)| !m.is_plain()).collect()
+    }
+
+    pub fn to_json(all: &BTreeMap<String, Mark>) -> Result<Vec<u8>, String> {
+        #[derive(serde::Serialize)]
+        struct File<'a> { versie: u32, negatieven: BTreeMap<&'a String, &'a Mark> }
+        let negatieven: BTreeMap<&String, &Mark> = all.iter().filter(|(_, m)| !m.is_plain()).collect();
+        serde_json::to_vec_pretty(&File { versie: 1, negatieven }).map_err(|e| crate::trf!("beoordeling opslaan mislukt: {e}", "saving the ratings failed: {e}"))
+    }
+
+    /// The marks of a folder (none when there are none, or the file can't be read).
+    pub fn load(dir: &Path) -> BTreeMap<String, Mark> { std::fs::read(file(dir)).map(|b| from_json(&b)).unwrap_or_default() }
+
+    /// Keeps the marks of a folder, safely (a new file is written and then moved over the old one). Nothing is written for a folder without any.
+    pub fn save(dir: &Path, all: &BTreeMap<String, Mark>) -> Result<(), String> {
+        let target = file(dir);
+        if all.values().all(Mark::is_plain) && !target.exists() { return Ok(()); }
+        let json = to_json(all)?;
+        let tmp = dir.join("negconvert-beoordeling.json.tmp");
+        std::fs::write(&tmp, json).and_then(|_| std::fs::rename(&tmp, &target)).map_err(|e| crate::trf!("beoordeling opslaan mislukt: {e}", "saving the ratings failed: {e}"))
+    }
+}
+
+/// Deletes a negative from the disk for good (no waste bin), with the small pictures that were made of it and the `.xmp` file next to it
+/// (`neg_01.dng.xmp`, which other programs keep beside a scan). What was made of it (PSD, TIFF) stays.
+pub fn remove_negative(src: &Path) -> Result<(), String> {
+    std::fs::remove_file(src).map_err(|e| trf!("{} wissen mislukt: {e}", "deleting {} failed: {e}", src.display()))?;
+    let (edited, scan) = thumb_names(src);
+    let mut xmp = src.as_os_str().to_owned();
+    xmp.push(".xmp");
+    for small in [edited, scan, PathBuf::from(xmp)] { let _ = std::fs::remove_file(small); }
+    Ok(())
+}
+
 /// What is known about a whole film (a folder of negatives), not about single pictures: how it was shot and developed.
 /// All text, so anything can be typed (`1998-07`, `9:30`, `20,5`); empty means not filled in.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -3980,5 +4043,74 @@ mod mono_render_tests {
         let (with, without) = (spread(true), spread(false));
         assert!(with <= 256, "{with} 16-bit steps apart (1/255 is 257)");
         assert!(without > 4 * with.max(1), "without it the channels differ more: {without} against {with}");
+    }
+}
+
+#[cfg(test)]
+mod ratings_tests {
+    use super::ratings::{self, Mark};
+    use super::{remove_negative, thumb_names, write_thumb};
+    use std::collections::BTreeMap;
+
+    fn marks() -> BTreeMap<String, Mark> {
+        BTreeMap::from([
+            ("a.dng".to_string(), Mark { stars: 5, hidden: false }),
+            ("b.dng".to_string(), Mark { stars: 0, hidden: true }),
+            ("c.dng".to_string(), Mark { stars: 9, hidden: true }),
+            ("d.dng".to_string(), Mark::default()),
+        ])
+    }
+
+    #[test]
+    fn stars_and_hidden_survive_the_file_and_a_plain_negative_is_not_kept() {
+        let back = ratings::from_json(&ratings::to_json(&marks()).unwrap());
+        assert_eq!(back.len(), 3, "{back:?}");
+        assert_eq!(back["a.dng"], Mark { stars: 5, hidden: false });
+        assert_eq!(back["b.dng"], Mark { stars: 0, hidden: true });
+        assert_eq!(back["c.dng"], Mark { stars: 9, hidden: true });
+        assert!(!back.contains_key("d.dng"));
+    }
+
+    #[test]
+    fn a_file_that_is_wrong_gives_nothing_and_too_many_stars_come_back_to_the_most() {
+        assert!(ratings::from_json(b"dit is geen json").is_empty());
+        assert!(ratings::from_json(br#"{"versie":1}"#).is_empty());
+        let back = ratings::from_json(br#"{"versie":1,"negatieven":{"x.dng":{"sterren":200},"y.dng":{"verborgen":true}}}"#);
+        assert_eq!((back["x.dng"].stars, back["y.dng"].hidden), (ratings::MAX_STARS, true));
+    }
+
+    #[test]
+    fn the_marks_are_kept_in_the_folder_and_an_empty_folder_gets_no_file() {
+        let dir = std::env::temp_dir().join(format!("negconvert-sterren-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        ratings::save(&dir, &BTreeMap::new()).unwrap();
+        assert!(!ratings::file(&dir).exists(), "nothing to keep, no file");
+        ratings::save(&dir, &marks()).unwrap();
+        assert_eq!(ratings::load(&dir).len(), 3);
+        // everything taken back: the file says so (it is not left with what was in it)
+        ratings::save(&dir, &BTreeMap::new()).unwrap();
+        assert!(ratings::load(&dir).is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn deleting_a_negative_takes_the_file_its_small_pictures_and_its_xmp_and_nothing_else() {
+        let dir = std::env::temp_dir().join(format!("negconvert-wissen-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (neg, other) = (dir.join("a.dng"), dir.join("b.dng"));
+        std::fs::write(&neg, b"scan").unwrap();
+        std::fs::write(&other, b"scan").unwrap();
+        write_thumb(&neg, 2, 2, &[128u8; 12], false).unwrap();
+        write_thumb(&other, 2, 2, &[128u8; 12], false).unwrap();
+        std::fs::write(dir.join("a.dng.xmp"), b"x").unwrap();
+        std::fs::write(dir.join("b.dng.xmp"), b"x").unwrap();
+        let (_, small) = thumb_names(&neg);
+        assert!(small.exists());
+        remove_negative(&neg).unwrap();
+        assert!(!neg.exists() && !small.exists() && !dir.join("a.dng.xmp").exists());
+        assert!(other.exists() && thumb_names(&other).1.exists() && dir.join("b.dng.xmp").exists(), "the other negative keeps its file, its small picture and its xmp");
+        assert!(remove_negative(&neg).is_err(), "a file that is not there is an error, not a silent success");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

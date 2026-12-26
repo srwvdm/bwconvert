@@ -44,7 +44,9 @@ PAGES["general"] = {
 "body": """
 ## Een map openen
 
-Kies **Map openen…** links boven. De negatieven van de map staan onderin het venster als filmstrook; kies er een met de muis, of met de pijltjestoetsen links en rechts. Onder elk plaatje staat de naam, en soms een label: **kader** (een kader dat je met de hand hebt gemaakt), **stof 3** (drie plekjes met de hand gemaakt) en **klaar** (er is een PSD, TIFF, DNG of JPG van).
+Kies **Map openen…** links boven. De negatieven van de map staan onderin het venster als filmstrook; kies er een met de muis, of met de pijltjestoetsen links en rechts. Onder elk plaatje staat de naam, en soms een label: **kader** (een kader dat je met de hand hebt gemaakt), **stof 3** (drie plekjes met de hand gemaakt) **★5** (de sterren die je het negatief gaf) en **klaar** (er is een PSD, TIFF, DNG of JPG van).
+
+Met de **rechtermuisknop** op een negatief komt een menu: **sterren** geven (0 tot en met 9; 0 is geen ster), **Verbergen** en **Wissen van de schijf…**. Verbergen haalt het negatief uit de balk: het doet dan nergens meer aan mee (ook niet bij het omzetten van de hele film, het contactvel en het meten), en er wordt niets gewist; onder de balk staat dan een vinkje **Verborgen negatieven tonen**, waarmee ze gedimd achteraan staan en met *Weer tonen* terug te halen zijn. Wissen haalt het bestand echt van de schijf (met het .xmp-bestand ernaast en wat het programma ervan bewaarde), na een vraag; het gaat niet naar de prullenbak. De sterren geef je ook met **Alt + 0 tot en met 9** op het gekozen negatief. De sterren, de verborgen negatieven en de rest blijven in de map staan (`negconvert-beoordeling.json`).
 
 Midden in het venster staat het omgezette beeld van het gekozen negatief, met onder het beeld een regel over wat het programma heeft gevonden (kader, houderopening, kanteling, lens). Rechts staan de instellingen van het tabblad waar je bent.
 
@@ -90,7 +92,9 @@ Naast het venster is er het commando `bwconvert`: `bwconvert bestand.dng` schrij
 "body": """
 ## Opening a folder
 
-Choose **Open folder…** at the top left. The negatives of the folder are at the bottom of the window as a film strip; pick one with the mouse, or with the left and right arrow keys. Under each picture is its name, and sometimes a label: **frame** (a frame you made by hand), **dust 3** (three spots made by hand) and **done** (a PSD, TIFF, DNG or JPG of it exists).
+Choose **Open folder…** at the top left. The negatives of the folder are at the bottom of the window as a film strip; pick one with the mouse, or with the left and right arrow keys. Under each picture is its name, and sometimes a label: **frame** (a frame you made by hand), **dust 3** (three spots made by hand) **★5** (the stars you gave the negative) and **done** (a PSD, TIFF, DNG or JPG of it exists).
+
+Click a negative with the **right mouse button** for a menu: give it **stars** (0 to 9; 0 is none), **Hide** and **Delete from the disk…**. Hiding takes the negative out of the strip: it then takes part in nothing (not in converting the whole film, the contact sheet or the measuring), and nothing is deleted; a tick **Show hidden negatives** then appears below the strip, which shows them dimmed at the end, where *Show again* brings them back. Deleting really removes the file from the disk (with the .xmp file beside it and what the program kept of it), after a question; it does not go to the waste bin. The stars can also be given with **Alt + 0 to 9** on the negative that is selected. The stars and the hidden negatives are kept in the folder (`negconvert-beoordeling.json`).
 
 The middle of the window shows the converted picture of the chosen negative, with a line below it about what the program found (frame, holder opening, tilt, lens). On the right are the settings of the tab you are on.
 

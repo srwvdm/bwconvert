@@ -119,6 +119,31 @@ fn shortcut_repeating(i: &egui::InputState, key: egui::Key) -> bool {
     i.events.iter().any(|e| matches!(e, egui::Event::Key { key: k, pressed: true, modifiers, .. } if *k == key && modifiers.command && !modifiers.alt))
 }
 
+/// Alt + a key (and no Ctrl or Shift): the stars of the negative are Alt + 0 to 9. Ctrl is for the shortcuts of the program and a key on its own
+/// for a coupling, so this never meets either.
+fn alt_shortcut(i: &egui::InputState, key: egui::Key) -> bool {
+    i.events.iter().any(|e| matches!(e, egui::Event::Key { key: k, pressed: true, repeat: false, modifiers, .. } if *k == key && modifiers.alt && !modifiers.command && !modifiers.shift))
+}
+
+/// The keys for the stars: 0 (none) to 9.
+const STAR_KEYS: [egui::Key; 10] = [egui::Key::Num0, egui::Key::Num1, egui::Key::Num2, egui::Key::Num3, egui::Key::Num4, egui::Key::Num5, egui::Key::Num6, egui::Key::Num7, egui::Key::Num8, egui::Key::Num9];
+
+/// The negatives the program works with: every negative of the folder but the hidden ones. A hidden negative takes part in nothing (not in
+/// the strip, not in going to the next one, not in converting, measuring or the contact sheet).
+fn visible_files(all: &[PathBuf], marks: &std::collections::BTreeMap<String, negconvert::ratings::Mark>) -> Vec<PathBuf> {
+    all.iter().filter(|p| !mark_for(marks, p).hidden).cloned().collect()
+}
+
+/// The stars and the hidden mark of a negative (none: no stars, not hidden).
+fn mark_for(marks: &std::collections::BTreeMap<String, negconvert::ratings::Mark>, path: &Path) -> negconvert::ratings::Mark {
+    path.file_name().and_then(|n| n.to_str()).and_then(|n| marks.get(n)).copied().unwrap_or_default()
+}
+
+static STRIPMENU_DONE: AtomicBool = AtomicBool::new(false);
+
+/// What the menu on a negative of the strip asks for.
+enum StripAction { Stars(PathBuf, u8), Hide(PathBuf, bool), Delete(PathBuf) }
+
 /// The tabs, in the order of the bar: Ctrl + 1 to 9.
 const TAB_KEYS: [egui::Key; 9] = [egui::Key::Num1, egui::Key::Num2, egui::Key::Num3, egui::Key::Num4, egui::Key::Num5, egui::Key::Num6, egui::Key::Num7, egui::Key::Num8, egui::Key::Num9];
 
@@ -367,6 +392,14 @@ struct App {
     zone_focus: Option<u8>,
     /// How sharp each scan of the folder is (the focus check): measured once, kept next to the negatives, and shown wherever it is useful.
     focus_kept: std::collections::HashMap<PathBuf, negconvert::focus::FocusCheck>,
+    /// Every negative of the folder, the hidden ones too: `files` is what the strip shows of it.
+    all_files: Vec<PathBuf>,
+    /// The stars and the hidden negatives of the folder, by file name (kept in the folder, see [`negconvert::ratings`]).
+    marks: std::collections::BTreeMap<String, negconvert::ratings::Mark>,
+    /// The hidden negatives are in the strip as well (dimmed), so they can be shown again.
+    show_hidden: bool,
+    /// The negative that is asked about deleting from the disk.
+    delete_ask: Option<PathBuf>,
     // test aid for real mouse clicks (NEGCONVERT_REALCLICKS=N): events handed to egui in the next frames, and where the picture is
     injected: std::collections::VecDeque<Vec<egui::Event>>,
     canvas_geo: Option<(egui::Rect, egui::Rect, egui::Vec2)>,
@@ -844,7 +877,7 @@ impl App {
         std::thread::spawn(move || preview_thread(preview_rx, t, c, ahead));
         cc.egui_ctx.set_visuals(egui::Visuals::dark());
         let mut app = Self {
-            folder: None, zone_mode: match std::env::var("NEGCONVERT_SHOT_ZONES").as_deref() { Ok("kleur") => ZoneMode::Color, Ok("grijs") => ZoneMode::Gray, Ok("raster") => ZoneMode::Grid, _ => ZoneMode::Off }, zone_field: None, zone_id: 0, zone_tex: None, zone_hover: None, zone_focus: None, focus_kept: std::collections::HashMap::new(), injected: Default::default(), canvas_geo: None, rc_targets: Vec::new(), rc_phase: 0, rc_idx: 0, rc_at: None, rc_pan: None, log_spots: None, clip_hi: std::env::var("NEGCONVERT_SHOT_CLIP").is_ok(), clip_lo: std::env::var("NEGCONVERT_SHOT_CLIP").is_ok(), clip_field: None, conv_clip_field: None, clip_conv: std::env::var("NEGCONVERT_SHOT_CLIP").as_deref() != Ok("beeld"), clip_tex: None, clip_black: std::env::var("NEGCONVERT_CLIP_BLACK").ok().and_then(|v| v.parse().ok()).unwrap_or(negconvert::zone0_max()), clip_white: std::env::var("NEGCONVERT_CLIP_WHITE").ok().and_then(|v| v.parse().ok()).unwrap_or(negconvert::zone10_min()), hist: None, zone_under: None, dodge_sel: 0, dodge_paint: false, dodge_radius: 150.0, dodge_opacity: 100.0, dodge_hardness: 50.0, live: None, shown_seq: 0, warn_since: None, drawing: Vec::new(), dodge_cut: false, drawing_cut: false, dodge_tex: HashMap::new(), show_selection: std::env::var("NEGCONVERT_HIDESEL").is_err(), tab: match std::env::var("NEGCONVERT_SHOT_TAB").as_deref() { Ok("film") => Tab::Film, Ok("kader") => Tab::Frame, Ok("conversie") => Tab::Conversion, Ok("export") => Tab::Export, Ok("instellingen") => Tab::Settings, Ok("burn") => Tab::BurnDodge, Ok("retouch") => Tab::Retouch, Ok("kopieer") => Tab::Copy, Ok("licht") => Tab::Light, _ => Tab::Film }, film: FilmInfo::default(), history: load_history(), files: vec![], selected: 0, settings: HashMap::new(), thumbs: HashMap::new(), thumb_edited: HashSet::new(), finished_psd: HashSet::new(),
+            folder: None, zone_mode: match std::env::var("NEGCONVERT_SHOT_ZONES").as_deref() { Ok("kleur") => ZoneMode::Color, Ok("grijs") => ZoneMode::Gray, Ok("raster") => ZoneMode::Grid, _ => ZoneMode::Off }, zone_field: None, zone_id: 0, zone_tex: None, zone_hover: None, zone_focus: None, focus_kept: std::collections::HashMap::new(), all_files: Vec::new(), marks: Default::default(), show_hidden: false, delete_ask: None, injected: Default::default(), canvas_geo: None, rc_targets: Vec::new(), rc_phase: 0, rc_idx: 0, rc_at: None, rc_pan: None, log_spots: None, clip_hi: std::env::var("NEGCONVERT_SHOT_CLIP").is_ok(), clip_lo: std::env::var("NEGCONVERT_SHOT_CLIP").is_ok(), clip_field: None, conv_clip_field: None, clip_conv: std::env::var("NEGCONVERT_SHOT_CLIP").as_deref() != Ok("beeld"), clip_tex: None, clip_black: std::env::var("NEGCONVERT_CLIP_BLACK").ok().and_then(|v| v.parse().ok()).unwrap_or(negconvert::zone0_max()), clip_white: std::env::var("NEGCONVERT_CLIP_WHITE").ok().and_then(|v| v.parse().ok()).unwrap_or(negconvert::zone10_min()), hist: None, zone_under: None, dodge_sel: 0, dodge_paint: false, dodge_radius: 150.0, dodge_opacity: 100.0, dodge_hardness: 50.0, live: None, shown_seq: 0, warn_since: None, drawing: Vec::new(), dodge_cut: false, drawing_cut: false, dodge_tex: HashMap::new(), show_selection: std::env::var("NEGCONVERT_HIDESEL").is_err(), tab: match std::env::var("NEGCONVERT_SHOT_TAB").as_deref() { Ok("film") => Tab::Film, Ok("kader") => Tab::Frame, Ok("conversie") => Tab::Conversion, Ok("export") => Tab::Export, Ok("instellingen") => Tab::Settings, Ok("burn") => Tab::BurnDodge, Ok("retouch") => Tab::Retouch, Ok("kopieer") => Tab::Copy, Ok("licht") => Tab::Light, _ => Tab::Film }, film: FilmInfo::default(), history: load_history(), files: vec![], selected: 0, settings: HashMap::new(), thumbs: HashMap::new(), thumb_edited: HashSet::new(), finished_psd: HashSet::new(),
             view: View::Result, preview: None, preview_note: String::new(), preview_error: None, result_info: None, dust_mode: false, dust_radius: 40.0, suggest_sens: 70.0, slim_suggest: std::env::var("NEGCONVERT_SLIM").is_ok(), quiet_suggest: std::env::var("NEGCONVERT_QUIET").is_ok(), show_measure: false, lens_list: None, lens_filter: String::new(), flat_names: negconvert::flatfield::names(), flat_shown: None, flat_new_name: String::new(), flat_busy: false, flat_status: String::new(), flat_delete_ask: false,
             pick_colour: false, colour_drag: None, suggestions: Vec::new(), spots_undo: None, spot_stroke: None, stroke_n: 0, last_added: 0, play_idx: 0, play_at: None, film_measure: None, follow: None, follow_run: 0, follow_stop: Arc::new(AtomicBool::new(false)), follow_source: Vec::new(), follow_rows: Vec::new(), follow_added: Vec::new(), follow_failed: 0, grade_progress: None, grade_run: 0, grade_stop: Arc::new(AtomicBool::new(false)), grade_rows: Vec::new(), grade_proposed: None, grade_undo: Vec::new(), wipe_ask: None, wipe_undo: None, film_run: 0, film_frames: Vec::new(), film_levels: None, pick_base: false, pick_white: false, sheet: Default::default(), sheet_progress: None, sheet_done: None, sheet_stop: Arc::new(AtomicBool::new(false)), shots: HashMap::new(), shots_run: Default::default(), crop_undo: None, pick_from: None, pending_base: None, export_psd: false, export_tiff: false, export_dng: false, export_tiff_gray: false, export_packing: negconvert::TiffPacking::Zip, export_jpg: false, export_jpg_quality: negconvert::DEFAULT_JPG_QUALITY, export_dialog: None, export_skip: HashSet::new(), sections: { let mut s = load_sections(); s.entry("export_kies".to_string()).or_insert(false); s }, copy_on: standard_copy_groups(), copy_to: None, preview_of: None, placeholder: None, brush: negconvert::Mode::Remove, brush_feather: 50.0, brush_opacity: 100.0, show_spots: true, sel_spot: None, src_drag: false, handle_at: None, preview_luma: None, zoom: 1.0, pan: egui::vec2(0.5, 0.5), scan_view: None, grip: None,
             busy: false, fast_pending: false, seq: 0, overwrite: false, status: tr!("Kies een map met gescande negatieven of digitale foto's (camera-raw).", "Choose a folder with scanned negatives or digital photos (camera raws).").into(),
@@ -862,7 +895,12 @@ impl App {
     }
 
     fn open_folder(&mut self, ctx: &egui::Context, dir: PathBuf) {
-        self.files = film_files(&dir);
+        // the stars and the hidden negatives of this folder; what is hidden is not in the strip (the other things kept of it stay)
+        self.marks = negconvert::ratings::load(&dir);
+        self.all_files = film_files(&dir);
+        self.show_hidden = false;
+        self.files = visible_files(&self.all_files, &self.marks);
+        self.delete_ask = None;
         self.status = if self.files.is_empty() { trf!("Geen camera-raws in {}", "No camera raws in {}", dir.display()) } else if load_film_info(&dir).digitaal { trf!("{} foto's in {}", "{} photos in {}", self.files.len(), dir.display()) } else { trf!("{} negatieven in {}", "{} negatives in {}", self.files.len(), dir.display()) };
         self.folder = Some(dir.clone());
         // the light fields of this film lie with it (the folder `lichtveld` next to the negatives)
@@ -871,10 +909,10 @@ impl App {
         self.film = load_film_info(&dir);
         self.selected = 0;
         // what was set for these negatives last time (picked dust, picture areas, rotation...)
-        self.settings = load_settings(&dir).into_iter().map(|(n, s)| (dir.join(n), s)).filter(|(p, _)| self.files.contains(p)).collect();
+        self.settings = load_settings(&dir).into_iter().map(|(n, s)| (dir.join(n), s)).filter(|(p, _)| self.all_files.contains(p)).collect();
         if !self.settings.is_empty() { self.status += &trf!(" ({} met bewaarde instellingen)", " ({} with saved settings)", self.settings.len()); }
         // how sharp the scans were found to be last time
-        self.focus_kept = negconvert::focus::load_kept(&dir).into_iter().map(|(n, c)| (dir.join(n), c)).filter(|(p, _)| self.files.contains(p)).collect();
+        self.focus_kept = negconvert::focus::load_kept(&dir).into_iter().map(|(n, c)| (dir.join(n), c)).filter(|(p, _)| self.all_files.contains(p)).collect();
         self.fill_digital();
         self.thumbs.clear();
         self.thumb_edited.clear();
@@ -1514,6 +1552,80 @@ impl App {
     }
 
     /// Puts another negative of the film on screen.
+    fn mark_of(&self, path: &Path) -> negconvert::ratings::Mark { mark_for(&self.marks, path) }
+
+    /// The strip again, after a negative was hidden, shown or deleted: the negative on screen stays on screen when it is still there, else
+    /// the one that came in its place (or the last).
+    fn rebuild_files(&mut self, ctx: &egui::Context) {
+        let (was, was_at) = (self.current().cloned(), self.selected);
+        self.files = visible_files(&self.all_files, &self.marks);
+        let at = was.as_ref().and_then(|p| self.files.iter().position(|f| f == p)).unwrap_or(was_at.min(self.files.len().saturating_sub(1)));
+        self.selected = at;
+        if self.files.get(at) != was.as_ref() {
+            self.wipe_ask = None;
+            self.forget_picture();
+            self.set_placeholder(ctx);
+            self.request_preview();
+        }
+    }
+
+    /// The small pictures of the hidden negatives, for when they are shown in the strip (from the disk; the ones that were never made stay empty).
+    fn load_hidden_thumbs(&mut self, ctx: &egui::Context) {
+        let hidden: Vec<PathBuf> = self.all_files.iter().filter(|p| mark_for(&self.marks, p).hidden && !self.thumbs.contains_key(*p)).cloned().collect();
+        for p in hidden { if let Some(th) = read_thumb(&p) { self.set_thumb(ctx, p, th.w, th.h, &th.rgb, th.edited); } }
+    }
+
+    /// Keeps the stars and the hidden negatives next to the negatives (a folder that can not be written to says so in the status line).
+    fn keep_marks(&mut self) {
+        let Some(dir) = self.folder.clone() else { return };
+        if let Err(e) = negconvert::ratings::save(&dir, &self.marks) { self.status = e; }
+    }
+
+    fn set_stars(&mut self, path: &Path, stars: u8) {
+        let Some(name) = path.file_name().and_then(|n| n.to_str()).map(str::to_string) else { return };
+        let stars = stars.min(negconvert::ratings::MAX_STARS);
+        let mark = negconvert::ratings::Mark { stars, ..self.mark_of(path) };
+        if mark.is_plain() { self.marks.remove(&name); } else { self.marks.insert(name.clone(), mark); }
+        self.keep_marks();
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        self.status = if stars == 0 { trf!("{stem}: geen sterren", "{stem}: no stars") } else { trf!("{stem}: {stars} sterren", "{stem}: {stars} stars") };
+    }
+
+    fn set_hidden(&mut self, ctx: &egui::Context, path: &Path, hidden: bool) {
+        let Some(name) = path.file_name().and_then(|n| n.to_str()).map(str::to_string) else { return };
+        let mark = negconvert::ratings::Mark { hidden, ..self.mark_of(path) };
+        if mark.is_plain() { self.marks.remove(&name); } else { self.marks.insert(name, mark); }
+        self.keep_marks();
+        self.rebuild_files(ctx);
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        self.status = if hidden { trf!("{stem} is verborgen; onderaan zijn de verborgen negatieven weer te tonen", "{stem} is hidden; the hidden negatives can be shown again below") } else { trf!("{stem} wordt weer getoond", "{stem} is shown again") };
+    }
+
+    /// Deletes the negative from the disk for good (asked first), with what is kept of it in the folder.
+    fn delete_negative(&mut self, ctx: &egui::Context, path: PathBuf) {
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
+        if let Err(e) = negconvert::remove_negative(&path) { self.status = e; return; }
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+        self.all_files.retain(|p| p != &path);
+        self.settings.remove(&path);
+        self.thumbs.remove(&path);
+        self.thumb_edited.remove(&path);
+        self.export_skip.remove(&path);
+        self.finished_psd.remove(&path);
+        self.marks.remove(&name);
+        self.keep_marks();
+        if self.focus_kept.remove(&path).is_some() {
+            if let Some(dir) = self.folder.clone() {
+                let by_name: std::collections::HashMap<String, negconvert::focus::FocusCheck> = self.focus_kept.iter().filter_map(|(p, c)| p.file_name().and_then(|n| n.to_str()).map(|n| (n.to_string(), *c))).collect();
+                let _ = negconvert::focus::save_kept(&dir, &by_name);
+            }
+        }
+        self.dirty = true;
+        self.rebuild_files(ctx);
+        self.save_now();
+        self.status = trf!("{stem} is van de schijf gewist", "{stem} was deleted from the disk");
+    }
+
     fn select_negative(&mut self, ctx: &egui::Context, i: usize) {
         if i == self.selected { return; }
         self.selected = i;
@@ -3479,9 +3591,12 @@ fn test_key_events() -> Vec<egui::Event> {
         if name == "ctrl" { return vec![egui::Event::ModifiersChanged(if what == "down" { egui::Modifiers::COMMAND } else { egui::Modifiers::NONE })]; }
         // `down ctrl+J`: with Ctrl held (the window is told that Ctrl is down before the key, and that it is up after it)
         let (ctrl, name) = match name.strip_prefix("ctrl+") { Some(rest) => (true, rest), None => (false, name) };
+        // `down alt+5`: with Alt held, the way the stars of a negative are given
+        let (alt, name) = match name.strip_prefix("alt+") { Some(rest) => (true, rest), None => (false, name) };
+        let ctrl = ctrl || alt;
         let Some(key) = egui::Key::from_name(name) else { return Vec::new() };
         let down = what == "down";
-        let modifiers = if ctrl { egui::Modifiers::COMMAND } else { egui::Modifiers::NONE };
+        let modifiers = if alt { egui::Modifiers::ALT } else if ctrl { egui::Modifiers::COMMAND } else { egui::Modifiers::NONE };
         let key_event = egui::Event::Key { key, physical_key: Some(key), pressed: down, repeat: false, modifiers };
         match (ctrl, down) {
             (true, true) => vec![egui::Event::ModifiersChanged(modifiers), key_event],
@@ -4171,7 +4286,9 @@ impl eframe::App for App {
             let sim_done = rc_done && (std::env::var("NEGCONVERT_SIMDRAG").is_err() || self.simdrag_n > 12) && (std::env::var("NEGCONVERT_SKY").is_err() || self.sim_n >= sky_need) && std::env::var("NEGCONVERT_CLICKS").ok().and_then(|v| v.parse::<u32>().ok()).is_none_or(|n| self.sim_n >= n && self.zoom > 1.01) && (std::env::var("NEGCONVERT_DRAW").is_err() || (self.sim_n >= 1 && !self.dodge_tex.is_empty()));
             // with NEGCONVERT_MEASUREFILM the shot waits for the outcome of measuring the whole film
             let film_done = std::env::var("NEGCONVERT_MEASUREFILM").is_err() || (self.sim_n >= 1 && self.film_measure.is_none() && self.film_levels.is_some());
-            if sim_done && film_done && !self.shot_asked && !self.busy && self.preview.is_some() && self.thumbs.len() == self.files.len() && self.frames > 30 {
+            // with NEGCONVERT_STRIPDO the shot waits until every step of the plan was done
+            let strip_done = std::env::var("NEGCONVERT_STRIPDO").map_or(true, |plan| self.frames > 30 * (plan.split(',').count() as u64 + 2) + 20);
+            if sim_done && film_done && strip_done && !self.shot_asked && !self.busy && self.preview.is_some() && self.thumbs.len() >= self.files.len() && self.frames > 30 {
                 if std::env::var("NEGCONVERT_SHOT_DUST").is_ok() && !self.dust_mode {
                     self.dust_mode = true;
                     let sens = std::env::var("NEGCONVERT_SHOT_DUST").ok().and_then(|v| v.parse().ok()).unwrap_or(40.0);
@@ -4282,6 +4399,34 @@ impl eframe::App for App {
         if !ctx.egui_wants_keyboard_input() {
             if let Some(n) = ctx.input(|i| TAB_KEYS.iter().position(|k| shortcut(i, *k))) { self.tab = Tab::ALL[n]; }
         }
+        // test aid: NEGCONVERT_STRIPDO=hide:1,showall,ask:2,delete:2,stars:0:7 does these things to the negatives of the strip (counted in the
+        // folder, from 0), one every 30 frames, and says on stderr what the strip looks like after each
+        if let Ok(plan) = std::env::var("NEGCONVERT_STRIPDO") {
+            ctx.request_repaint_after(std::time::Duration::from_millis(30));
+            if self.frames >= 60 && self.frames % 30 == 0 {
+                if let Some(cmd) = plan.split(',').nth(self.frames as usize / 30 - 2) {
+                    let part: Vec<&str> = cmd.split(':').collect();
+                    let at = |k: usize| part.get(k).and_then(|v| v.parse::<usize>().ok()).and_then(|n| self.all_files.get(n)).cloned();
+                    match (part[0], at(1)) {
+                        ("hide", Some(p)) => self.set_hidden(&ctx, &p, true),
+                        ("show", Some(p)) => self.set_hidden(&ctx, &p, false),
+                        ("showall", _) => { self.show_hidden = true; self.load_hidden_thumbs(&ctx); }
+                        ("ask", Some(p)) => self.delete_ask = Some(p),
+                        ("delete", Some(p)) => self.delete_negative(&ctx, p),
+                        ("stars", Some(p)) => { let n = part.get(2).and_then(|v| v.parse().ok()).unwrap_or(0); self.set_stars(&p, n); }
+                        _ => {}
+                    }
+                    let names: Vec<String> = self.files.iter().map(|f| f.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string()).collect();
+                    eprintln!("STRIPDO {cmd}: strip {names:?} on screen {:?} (of {}) | {}", self.current().and_then(|p| p.file_name()).and_then(|n| n.to_str()), self.all_files.len(), self.status);
+                }
+            }
+        }
+        // Alt + 0 to 9: the stars of the negative on screen (0 is none), where the strip is
+        if !ctx.egui_wants_keyboard_input() && !matches!(self.tab, Tab::Film | Tab::Settings) {
+            if let Some(n) = ctx.input(|i| STAR_KEYS.iter().position(|k| alt_shortcut(i, *k))) {
+                if let Some(p) = self.current().cloned() { self.set_stars(&p, n as u8); }
+            }
+        }
         // (F1 is not seen here when it is coupled to something on this tab: then that is what F1 does)
         if ctx.input(|i| i.key_pressed(egui::Key::F1)) || midi::take_fire("act:help:tab") { self.status = help_status(self.tab.help_page()); }
 
@@ -4311,28 +4456,66 @@ impl eframe::App for App {
         });
 
         if !matches!(self.tab, Tab::Film | Tab::Settings) {
+        let mut strip_action: Option<StripAction> = None;
+        let mut want_hidden_thumbs = false;
         egui::Panel::bottom("strip").resizable(false).show(ui, |ui| {
             ui.add_space(4.0);
             strip_scroll(ui).show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    for (i, f) in self.files.iter().enumerate() {
+                    // the negatives of the strip, and after them (when they are shown) the hidden ones: those are only to look at and to bring back
+                    let hidden: Vec<&PathBuf> = if self.show_hidden { self.all_files.iter().filter(|p| mark_for(&self.marks, p).hidden).collect() } else { Vec::new() };
+                    let items = self.files.iter().enumerate().map(|(i, f)| (Some(i), f)).chain(hidden.into_iter().map(|f| (None, f)));
+                    for (at, f) in items {
+                        let i = at.unwrap_or(usize::MAX);
                         let stem = f.file_stem().and_then(|s| s.to_str()).unwrap_or("");
                         let done = self.finished_psd.contains(f);
                         let hand = self.settings.get(f).is_some_and(|s| s.crop.is_some());
+                        let mark = mark_for(&self.marks, f);
                         ui.vertical(|ui| {
                             let size = egui::vec2(150.0, 100.0);
                             let resp = match self.thumbs.get(f) {
                                 Some(t) => {
                                     let ar = t.size_vec2().x / t.size_vec2().y;
                                     let fit = if ar > size.x / size.y { egui::vec2(size.x, size.x / ar) } else { egui::vec2(size.y * ar, size.y) };
-                                    ui.add(egui::Image::from_texture(egui::load::SizedTexture::new(t.id(), fit)).sense(egui::Sense::click()))
+                                    // a hidden negative (shown to be shown again) is dimmed
+                                    let tint = if mark.hidden { egui::Color32::from_white_alpha(70) } else { egui::Color32::WHITE };
+                                    ui.add(egui::Image::from_texture(egui::load::SizedTexture::new(t.id(), fit)).tint(tint).sense(egui::Sense::click()))
                                 }
                                 None => ui.add_sized(size, egui::Button::new("…")),
                             };
-                            if resp.clicked() { select = Some(i); }
-                            if i == self.selected { ui.painter().rect_stroke(resp.rect.expand(2.0), 2.0, egui::Stroke::new(2.0, ACCENT), egui::StrokeKind::Outside); }
+                            if resp.clicked() && at.is_some() { select = Some(i); }
+                            // test aid: NEGCONVERT_STRIPMENU=<number> clicks with the right button on that negative of the strip, once
+                            if std::env::var("NEGCONVERT_STRIPMENU").ok().and_then(|v| v.parse::<usize>().ok()).is_some_and(|n| at == Some(n)) && self.frames > 40 && self.injected.is_empty() && !STRIPMENU_DONE.swap(true, Ordering::Relaxed) {
+                                let at = resp.rect.center();
+                                let button = |pressed: bool| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed, modifiers: egui::Modifiers::NONE };
+                                self.injected.extend([vec![egui::Event::PointerMoved(at)], vec![egui::Event::PointerMoved(at)], vec![button(true)], vec![button(false)]]);
+                                ui.ctx().request_repaint();
+                            }
+                            // the menu of a negative: stars, hide (or show again), delete from the disk
+                            resp.context_menu(|ui| {
+                                ui.label(egui::RichText::new(stem).strong());
+                                ui.separator();
+                                ui.label(tr!("Sterren (Alt + 0 t/m 9; 0 = geen)", "Stars (Alt + 0 to 9; 0 = none)"));
+                                ui.horizontal(|ui| {
+                                    for n in 0..=negconvert::ratings::MAX_STARS {
+                                        if ui.selectable_label(mark.stars == n, n.to_string()).clicked() { strip_action = Some(StripAction::Stars(f.clone(), n)); ui.close(); }
+                                    }
+                                });
+                                ui.separator();
+                                let hide = if mark.hidden { tr!("Weer tonen", "Show again") } else { tr!("Verbergen", "Hide") };
+                                if ui.button(hide).on_hover_text(tr!("Verborgen: het negatief staat niet meer in de balk en doet nergens meer aan mee: niet bij het volgende negatief, niet bij het omzetten van de hele film, het contactvel en het meten. Er wordt niets gewist; onder de balk staat een vinkje om de verborgen negatieven weer te tonen, om ze terug te halen.", "Hidden: the negative is no longer in the strip and takes part in nothing: not in going to the next one, nor in converting the whole film, the contact sheet and the measuring. Nothing is deleted; a tick below the strip shows the hidden negatives again, to bring them back.")).clicked() {
+                                    strip_action = Some(StripAction::Hide(f.clone(), !mark.hidden)); ui.close();
+                                }
+                                let busy = self.batch.is_some();
+                                let delete = ui.add_enabled(!busy, egui::Button::new(egui::RichText::new(tr!("Wissen van de schijf…", "Delete from the disk…")).color(egui::Color32::from_rgb(235, 110, 95))));
+                                if busy { delete.clone().on_disabled_hover_text(tr!("Niet tijdens het omzetten.", "Not while converting.")); }
+                                if delete.clicked() { strip_action = Some(StripAction::Delete(f.clone())); ui.close(); }
+                            });
+                            if at.is_some() && i == self.selected { ui.painter().rect_stroke(resp.rect.expand(2.0), 2.0, egui::Stroke::new(2.0, ACCENT), egui::StrokeKind::Outside); }
                             ui.horizontal(|ui| {
                                 ui.small(stem);
+                                if mark.stars > 0 { ui.small(egui::RichText::new(format!("★{}", mark.stars)).color(egui::Color32::from_rgb(240, 190, 60))).on_hover_text(trf!("{} sterren", "{} stars", mark.stars)); }
+                                if mark.hidden { ui.small(egui::RichText::new(tr!("verborgen", "hidden")).color(egui::Color32::GRAY)); }
                                 if hand { ui.small(egui::RichText::new(tr!("kader", "frame")).color(ACCENT)); }
                                 let n_spots = self.settings.get(f).map(|s| s.spots.len()).unwrap_or(0);
                                 if n_spots > 0 { ui.small(egui::RichText::new(trf!("stof {n_spots}", "dust {n_spots}")).color(egui::Color32::from_rgb(90, 190, 255))); }
@@ -4354,8 +4537,42 @@ impl eframe::App for App {
             });
             ui.add_space(4.0);
             ui.label(&self.status);
+            // the hidden negatives can be brought into view (dimmed) to be shown again
+            let n_hidden = self.all_files.iter().filter(|p| mark_for(&self.marks, p).hidden).count();
+            if n_hidden > 0 && ui.checkbox(&mut self.show_hidden, trf!("Verborgen negatieven tonen ({n_hidden})", "Show hidden negatives ({n_hidden})")).changed() && self.show_hidden { want_hidden_thumbs = true; }
         });
+        if want_hidden_thumbs { self.load_hidden_thumbs(&ctx); }
+        match strip_action {
+            Some(StripAction::Stars(p, n)) => self.set_stars(&p, n),
+            Some(StripAction::Hide(p, hidden)) => self.set_hidden(&ctx, &p, hidden),
+            Some(StripAction::Delete(p)) => self.delete_ask = Some(p),
+            None => {}
+        }
 
+        }
+
+        // deleting a negative from the disk is asked first: Enter does nothing (no button has the focus), Escape is "cancel"
+        if let Some(path) = self.delete_ask.clone() {
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+            let mut answer = None;
+            egui::Window::new(tr!("Negatief wissen?", "Delete the negative?")).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(&ctx, |ui| {
+                ui.set_max_width(460.0);
+                ui.label(egui::RichText::new(trf!("{name} van de schijf wissen?", "Delete {name} from the disk?")).strong());
+                ui.add_space(4.0);
+                ui.label(tr!("Het bestand wordt echt gewist: het gaat niet naar de prullenbak en komt niet terug. Wat er in de map van bewaard is gaat mee (instellingen, sterren, scherpte, kleine plaatjes, het .xmp-bestand ernaast). Wat er al van gemaakt is (PSD, TIFF, JPG) blijft staan.", "The file is really deleted: it does not go to the waste bin and does not come back. What is kept of it in the folder goes with it (settings, stars, sharpness, small pictures, the .xmp file beside it). What was made of it (PSD, TIFF, JPG) stays."));
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    let cancel = ui.button(tr!("Annuleren", "Cancel"));
+                    if cancel.clicked() { answer = Some(false); }
+                    if ui.button(egui::RichText::new(tr!("Wissen van de schijf", "Delete from the disk")).color(egui::Color32::from_rgb(235, 110, 95))).clicked() { answer = Some(true); }
+                });
+            });
+            if ctx.input(|i| i.key_pressed(egui::Key::Escape)) { answer = Some(false); }
+            match answer {
+                Some(true) => { self.delete_ask = None; self.delete_negative(&ctx, path); }
+                Some(false) => self.delete_ask = None,
+                None => {}
+            }
         }
 
         if matches!(self.tab, Tab::Light | Tab::Frame | Tab::Conversion | Tab::Export) {
@@ -7214,5 +7431,56 @@ mod midi_list_tests {
             }
         }
         assert!(sliders > 30, "only {sliders} sliders found");
+    }
+}
+
+#[cfg(test)]
+mod rating_tests {
+    use super::*;
+    use negconvert::ratings::Mark;
+
+    fn press(k: egui::Key, modifiers: egui::Modifiers) -> egui::Event { egui::Event::Key { key: k, physical_key: Some(k), pressed: true, repeat: false, modifiers } }
+
+    /// Which star keys (0 to 9) are seen in a frame that has `events`.
+    fn stars_seen(events: Vec<egui::Event>) -> Vec<usize> {
+        let ctx = egui::Context::default();
+        let mut found = Vec::new();
+        let _ = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| { found = ui.ctx().input(|i| (0..STAR_KEYS.len()).filter(|n| alt_shortcut(i, STAR_KEYS[*n])).collect()); });
+        found
+    }
+
+    #[test]
+    fn alt_and_a_digit_give_the_stars_and_never_meet_ctrl_for_the_tabs_nor_a_digit_on_its_own_for_a_coupling() {
+        use egui::Key::*;
+        let alt = egui::Modifiers::ALT;
+        assert_eq!(STAR_KEYS.len(), 10, "0 (none) to 9");
+        assert_eq!(stars_seen(vec![press(Num0, alt)]), [0]);
+        assert_eq!(stars_seen(vec![press(Num7, alt)]), [7]);
+        assert_eq!(stars_seen(vec![press(Num7, egui::Modifiers::NONE)]), Vec::<usize>::new(), "a digit on its own is for a coupling");
+        assert_eq!(stars_seen(vec![press(Num7, egui::Modifiers::COMMAND)]), Vec::<usize>::new(), "Ctrl + digit is a tab");
+        assert_eq!(stars_seen(vec![press(Num7, egui::Modifiers { alt: true, ..egui::Modifiers::COMMAND })]), Vec::<usize>::new());
+        assert_eq!(stars_seen(vec![press(Num7, egui::Modifiers { alt: true, shift: true, ..Default::default() })]), Vec::<usize>::new());
+        // and the other way: the tabs do not see Alt + digit
+        let ctx = egui::Context::default();
+        let mut tab_seen = true;
+        let _ = ctx.run_ui(egui::RawInput { events: vec![press(Num3, alt)], ..Default::default() }, |ui| { tab_seen = ui.ctx().input(|i| TAB_KEYS.iter().any(|k| shortcut(i, *k))); });
+        assert!(!tab_seen);
+    }
+
+    #[test]
+    fn a_hidden_negative_is_not_in_the_list_the_program_works_with_and_the_others_keep_their_order() {
+        let all: Vec<PathBuf> = ["a.dng", "b.dng", "c.dng", "d.dng"].iter().map(PathBuf::from).collect();
+        let marks = std::collections::BTreeMap::from([
+            ("b.dng".to_string(), Mark { stars: 0, hidden: true }),
+            ("c.dng".to_string(), Mark { stars: 7, hidden: false }),
+            ("d.dng".to_string(), Mark { stars: 2, hidden: true }),
+        ]);
+        let shown = visible_files(&all, &marks);
+        let seen: Vec<&str> = shown.iter().map(|p| p.to_str().unwrap()).collect();
+        assert_eq!(seen, ["a.dng", "c.dng"], "hidden: b and d; stars do not hide");
+        assert_eq!(visible_files(&all, &Default::default()).len(), 4);
+        // the marks are looked up by the name of the file, wherever it lies
+        assert_eq!(mark_for(&marks, Path::new("/some/folder/c.dng")), Mark { stars: 7, hidden: false });
+        assert_eq!(mark_for(&marks, Path::new("/some/folder/zzz.dng")), Mark::default());
     }
 }
